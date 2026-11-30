@@ -1,0 +1,271 @@
+CSS = """
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#1b1f24;--mut:#5f6b7a;--line:#d9dee5;--red:#c8102e;--ok:#1f8a4c;--okbg:#e6f4ec;--bad:#b3261e;--badbg:#fdecea;--warn:#8a5a00;--warnbg:#fff4d6;--blue:#1f5fbf}
+*{box-sizing:border-box}
+body{margin:0;font:18px/1.35 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+header.top{background:var(--red);color:#fff;padding:10px 16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header.top a{color:#fff;text-decoration:none;font-weight:600}
+header.top .sp{flex:1}
+main{max-width:1100px;margin:0 auto;padding:14px}
+h1{font-size:22px;margin:6px 0 12px}h2{font-size:19px;margin:18px 0 8px}h3{font-size:16px;margin:14px 0 6px;color:var(--mut);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
+label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
+input,select,textarea,button{font:inherit}
+input,select,textarea{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;min-height:46px}
+button{min-height:46px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:#fff;cursor:pointer;font-weight:600}
+button.pri{background:var(--red);color:#fff;border-color:var(--red)}
+button.good{background:var(--ok);color:#fff;border-color:var(--ok)}
+button.bad{background:var(--bad);color:#fff;border-color:var(--bad)}
+button.sel{outline:3px solid var(--blue)}
+button.small{min-height:34px;padding:4px 10px;font-size:15px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.muted{color:var(--mut);font-size:15px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.tab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 14px;cursor:pointer;font-weight:600;font-size:16px}
+.tab.act{background:var(--ink);color:#fff;border-color:var(--ink)}
+.tab small{font-weight:400;opacity:.8;margin-left:6px}
+.tab.done{border-color:var(--ok)}
+.row{display:grid;grid-template-columns:54px 1fr auto;gap:10px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:10px;margin:8px 0;background:#fff}
+.row.ok{background:var(--okbg);border-color:#b6dec6}.row.bad{background:var(--badbg);border-color:#f0b5b0}.row.na{background:#eee;color:var(--mut)}
+.soll{font-weight:700;text-align:center;font-size:19px}
+.name{font-weight:600}.hint{font-size:14px;color:var(--mut)}
+.acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+.acts input{width:150px}
+.panel{grid-column:1/-1;border-top:1px dashed var(--line);padding-top:10px;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
+.chips{display:flex;gap:8px;flex-wrap:wrap;grid-column:1/-1}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:13px;font-weight:700}
+.b-ok{background:var(--okbg);color:var(--ok)}.b-bad{background:var(--badbg);color:var(--bad)}.b-warn{background:var(--warnbg);color:var(--warn)}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0}
+table{width:100%;border-collapse:collapse;background:#fff}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;font-size:15px;vertical-align:middle}
+th{background:#eef0f3;position:sticky;top:0}
+td input,td select{min-height:36px;padding:5px 8px;font-size:15px}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 18px;border-radius:10px;z-index:9}
+@media print{header.top,button,.noprint{display:none!important}body{background:#fff}.card{border:0;padding:0}}
+</style>
+"""
+
+HEAD = """<!doctype html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Fahrzeugcheck Rettungsdienst</title>""" + CSS + """</head><body>
+<header class="top"><a href="/">Fahrzeugcheck</a><a href="/bestellung">Bestellung</a><a href="/admin">Konfiguration</a><span class="sp"></span><span id="who" class="muted" style="color:#fff"></span></header><main>
+"""
+
+COMMON_JS = """
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(url,body,method){
+  const o={method:method||(body!==undefined?'POST':'GET'),headers:{'Content-Type':'application/json'}};
+  if(body!==undefined)o.body=JSON.stringify(body);
+  const r=await fetch(url,o);const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error||('Fehler '+r.status));
+  return j;
+}
+function myName(ask){let n=localStorage.getItem('rd_name')||'';
+  if(!n&&ask!==false){n=(prompt('Name der Erfassungsperson:')||'').trim();if(n)localStorage.setItem('rd_name',n);}
+  return n;}
+function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3500);}
+function showWho(){const w=$('#who');if(w){const n=myName(false);w.innerHTML=n?('Angemeldet als <b>'+esc(n)+'</b> · <a href="#" onclick="rename();return false">ändern</a>'):'';}}
+function rename(){const n=(prompt('Name der Erfassungsperson:',myName(false))||'').trim();if(n){localStorage.setItem('rd_name',n);showWho();if(window.render)render();}}
+"""
+
+HOME_PAGE = HEAD + """
+<h1>Fahrzeugcheck</h1>
+<div class="card"><h2 style="margin-top:0">Neuen Check starten</h2>
+<div class="grid">
+<div><label>Fahrzeugtyp</label><select id="typ"></select></div>
+<div><label>Rufname</label><select id="rn" onchange="pickRn()"></select></div>
+<div><label>KFZ-Kennzeichen</label><select id="kz"></select></div>
+<div><label>Rettungswache</label><select id="wache"></select></div>
+<div><label>Name der Erfassungsperson</label><input id="name" autocomplete="off"></div>
+</div>
+<p><button class="pri" onclick="start()">Check starten</button> <span id="err" style="color:var(--bad)"></span></p>
+</div>
+<div class="card"><h2 style="margin-top:0">Letzte Checks</h2><div id="list" class="muted">Lade …</div></div>
+{% raw %}<script>
+""" + COMMON_JS + """
+let S0=null;
+const BN={ktw:'Regelfahrzeug',};
+function fillFz(){
+  const t=$('#typ').value,b=S0.bauart[t],rl=S0.rufnamen.filter(r=>r.typ===t);
+  $('#rn').innerHTML=(rl.length?'<option value="">– Rufname wählen –</option>':'<option value="">Kein Rufname hinterlegt – bitte in der Konfiguration anlegen</option>')+rl.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('');
+  const kl=S0.kennzeichen.filter(k=>k.bauart===b);
+  $('#kz').innerHTML='<option value="">– Kennzeichen wählen –</option>'+kl.map(k=>`<option value="${k.id}">${esc(k.kz)}${k.ersatz?' (Ersatzfahrzeug)':''}</option>`).join('');
+  pickRn();
+}
+function pickRn(){
+  const r=S0.rufnamen.find(r=>String(r.id)===$('#rn').value);
+  if(r){if(r.wache_id)$('#wache').value=r.wache_id;if(r.regel_kz_id&&[...$('#kz').options].some(o=>o.value==r.regel_kz_id))$('#kz').value=r.regel_kz_id;}
+}
+async function init(){
+  const s=await api('/api/stamm');S0=s;
+  $('#typ').innerHTML=Object.entries(s.typen).map(([k,v])=>`<option value="${k}" ${s.verfuegbar.includes(k)?'':'disabled'}>${esc(v)}${s.verfuegbar.includes(k)?'':' – noch keine Soll-Liste'}</option>`).join('');
+  $('#wache').innerHTML='<option value="">– bitte wählen –</option>'+s.wachen.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('');
+  $('#typ').onchange=fillFz;fillFz();
+  $('#name').value=myName(false);
+  $('#list').innerHTML=s.checks.length?'<table><tr><th>Datum</th><th>Fahrzeug</th><th>Wache</th><th>Typ</th><th>Status</th><th></th></tr>'+s.checks.map(c=>`<tr><td>${esc(c.datum)}</td><td>${esc(c.rufname)} · ${esc(c.kennzeichen)}</td><td>${esc(c.wache)}</td><td>${esc((s.typen[c.typ]||c.typ).split(' ')[0])}</td><td><span class="badge ${c.status==='offen'?'b-warn':'b-ok'}">${c.status}</span></td><td><a href="/check/${c.id}">${c.status==='offen'?'weiter':'ansehen'}</a> · <a href="/check/${c.id}/nachfuellen">Nachfüllen</a></td></tr>`).join('')+'</table>':'Noch keine Checks.';
+  showWho();
+}
+async function start(){
+  const n=$('#name').value.trim();if(n)localStorage.setItem('rd_name',n);
+  try{const r=await api('/api/check',{typ:$('#typ').value,rufname_id:$('#rn').value,kennzeichen_id:$('#kz').value,wache_id:$('#wache').value,name:n});
+    location.href='/check/'+r.id;}catch(e){$('#err').textContent=e.message;}
+}
+init();
+</script>{% endraw %}</main></body></html>"""
+
+CHECK_PAGE = HEAD + """
+<div id="app" class="muted">Lade …</div>
+<script>const ID={{cid}};</script>
+{% raw %}<script>
+""" + COMMON_JS + """
+let S=null,cur=null,open={},draft={};
+const ST={ok:'OK',fehlt:'Fehlt',zu_wenig:'Zu wenig',abgelaufen:'Abgelaufen',defekt:'Defekt',na:'Nicht vorhanden'};
+async function load(){S=await api('/api/check/'+ID);if(!cur||!S.tops.find(t=>t.id==cur))cur=S.tops[0].id;render();showWho();}
+async function poll(){
+  if(!S)return;const a=document.activeElement;if(a&&['INPUT','TEXTAREA','SELECT'].includes(a.tagName))return;
+  try{const st=await api('/api/check/'+ID+'/state');S.results=st.results;S.claims=st.claims;S.status=st.status;S.check.status=st.status;render();}catch(e){}
+}
+const topItems=t=>S.items.filter(i=>i.top==t);
+const answered=t=>topItems(t).filter(i=>S.results[i.id]).length;
+const claimOf=t=>S.claims.find(c=>c.container_id==t);
+function row(it){
+  const r=S.results[it.id],st=r?r.status:null,o=!!open[it.id],closed=S.check.status!=='offen';
+  const cls='row'+(st==='ok'?' ok':st==='na'?' na':st?' bad':'');
+  const d=draft[it.id]||{};
+  let inl='';
+  if(it.verfall)inl+=`<input type="date" id="vd${it.id}" value="${esc(r&&r.verfall_datum||'')}" title="Verfallsdatum (kürzestes)" ${closed?'disabled':''}>`;
+  if(it.pruefart==='Messwert')inl+=`<input id="mw${it.id}" placeholder="Wert (bar …)" value="${esc(r&&r.messwert||'')}" ${closed?'disabled':''}>`;
+  let badge='';
+  if(st&&st!=='ok')badge=`<span class="badge ${st==='na'?'b-warn':'b-bad'}">${ST[st]}${r.ist!=null&&st==='zu_wenig'?' ('+r.ist+')':''}</span> `;
+  const by=r&&r.bearbeiter?`<span class="hint"> · ${esc(r.bearbeiter)}</span>`:'';
+  let h=`<div class="${cls}"><div class="soll">${it.soll!=null?it.soll+'×':'·'}</div><div><div class="name">${esc(it.name)} ${badge}</div><div class="hint">${esc(it.pruefart)}${it.hinweis?' · '+esc(it.hinweis):''}${r&&r.verfall_datum?' · Verfall '+esc(r.verfall_datum):''}${r&&r.bemerkung?' · „'+esc(r.bemerkung)+'“':''}${by}</div></div>`;
+  h+=`<div class="acts">${inl}`;
+  if(!closed){
+    h+=`<button class="good" onclick="quickOk(${it.id})">✔ OK</button><button class="${st&&st!=='ok'&&st!=='na'?'bad':''}" onclick="toggle(${it.id})">Mangel</button>`;
+    if(it.optional)h+=`<button class="small" onclick="save(${it.id},{status:'na'})">nicht vorhanden</button>`;
+  }
+  h+='</div>';
+  if(o&&!closed){
+    const cs=d.status||(st&&st!=='ok'&&st!=='na'?st:'fehlt');
+    h+=`<div class="panel"><div class="chips">${['fehlt','zu_wenig','abgelaufen','defekt'].map(k=>`<button class="${cs===k?'sel':''}" onclick="pick(${it.id},'${k}')">${ST[k]}</button>`).join('')}</div>`
+      +(cs==='zu_wenig'?`<div><label>Vorhandene Menge</label><input type="number" min="0" id="is${it.id}" value="${r&&r.ist!=null?r.ist:''}"></div>`:'')
+      +(it.verfall?`<div><label>Verfallsdatum</label><input type="date" id="pv${it.id}" value="${esc(r&&r.verfall_datum||'')}"></div>`:'')
+      +`<div style="grid-column:span 2"><label>Bemerkung</label><input id="bm${it.id}" value="${esc(r&&r.bemerkung||'')}"></div>`
+      +`<div><label>&nbsp;</label><button class="pri" onclick="saveMangel(${it.id})">Mangel speichern</button></div></div>`;
+  }
+  return h+'</div>';
+}
+function render(){
+  if(!S)return;const c=S.check,closed=c.status!=='offen';
+  const total=S.items.length,done=S.items.filter(i=>S.results[i.id]).length;
+  let h=`<h1>${esc(c.rufname)} · ${esc(c.kennzeichen)}</h1><div class="muted">${esc(S.typen[c.typ])} · ${esc(c.wache)} · ${esc(c.datum)} · Soll-Liste: ${esc(c.template_version)}</div>`;
+  if(closed)h+=`<div class="bar"><span class="badge b-ok">Check abgeschlossen</span><a href="/check/${ID}/nachfuellen"><button class="pri">Zur Nachfüllliste</button></a><button onclick="reopen()">Wieder öffnen</button></div>`;
+  h+=`<div class="bar"><b>${done} / ${total}</b> Positionen erfasst<span class="muted">· Verfallsgrenze: ${esc(S.grenze)} (bis dahin ablaufende Artikel werden als „abgelaufen“ erfasst)</span></div><div class="tabs">`;
+  h+=S.tops.map(t=>{const a=answered(t.id),n=topItems(t.id).length,cl=claimOf(t.id);
+    return `<div class="tab ${cur==t.id?'act':''} ${a===n?'done':''}" onclick="cur=${t.id};render()">${esc(t.name)}<small>${a}/${n}${cl?' · '+esc(cl.bearbeiter)+(cl.state==='fertig'?' ✔':' …'):''}</small></div>`;}).join('')+'</div>';
+  const t=S.tops.find(x=>x.id==cur),cl=claimOf(cur),me=myName(false);
+  h+=`<div class="card"><h2 style="margin-top:0">${esc(t.name)} <span class="muted">(${esc(t.art)}${t.mobil?', mobil':''})</span></h2>`;
+  if(t.mobil)h+=`<div class="hint">Standort im Fahrzeug: ${t.standort?'<b>'+esc(t.standort)+'</b>':'<i>noch nicht festgelegt – bitte in der Konfiguration eintragen</i>'}</div>`;
+  if(!closed){
+    h+='<div class="bar noprint">';
+    if(!cl)h+=`<button onclick="claim('in_arbeit')">Bereich übernehmen</button><span class="muted">Damit sehen andere, dass du hier arbeitest.</span>`;
+    else h+=`<span>${cl.state==='fertig'?'✔ Abgezeichnet von':'In Arbeit:'} <b>${esc(cl.bearbeiter)}</b></span>`+(cl.state==='fertig'?'':`<button class="good" onclick="claim('fertig')">Bereich abzeichnen</button>`)+`<button onclick="claim('frei')">${cl.state==='fertig'?'Wieder öffnen':'Freigeben'}</button>`;
+    h+='</div>';
+  }
+  let last=null;
+  for(const it of topItems(cur)){const p=it.pfad.join(' › ');if(p!==last){h+=p?`<h3>${esc(p)}</h3>`:'';last=p;}h+=row(it);}
+  h+='</div>';
+  if(!closed)h+=`<div class="bar"><button class="pri" onclick="finish()">Check abschließen → Nachfüllliste</button><span class="muted">${S.tops.filter(x=>{const k=claimOf(x.id);return k&&k.state==='fertig';}).length} von ${S.tops.length} Bereichen abgezeichnet</span></div>`;
+  $('#app').innerHTML=h;
+}
+function toggle(id){open[id]=!open[id];render();}
+function pick(id,k){draft[id]=Object.assign(draft[id]||{},{status:k});render();}
+async function save(id,p){
+  const n=myName();if(!n)return;p.item_id=id;p.bearbeiter=n;
+  try{const r=await api('/api/check/'+ID+'/result',p);S.results[id]=r.result;open[id]=false;delete draft[id];
+    if(p.status==='ok'&&r.result.status==='abgelaufen')toast('Verfallsdatum zu nah: als „abgelaufen“ erfasst');render();}catch(e){alert(e.message);}
+}
+function quickOk(id){save(id,{status:'ok',verfall_datum:(($('#vd'+id)||{}).value||''),messwert:(($('#mw'+id)||{}).value||'')});}
+function saveMangel(id){
+  const r=S.results[id]||{},cs=(draft[id]&&draft[id].status)||(r.status&&r.status!=='ok'&&r.status!=='na'?r.status:'fehlt');
+  save(id,{status:cs,ist:(($('#is'+id)||{}).value||''),verfall_datum:(($('#pv'+id)||{}).value||''),bemerkung:(($('#bm'+id)||{}).value||'')});
+}
+async function claim(state){
+  const n=myName();if(!n)return;
+  if(state==='fertig'){const open_=topItems(cur).filter(i=>!S.results[i.id]).length;if(open_&&!confirm(open_+' Positionen ohne Eintrag. Trotzdem abzeichnen?'))return;}
+  await api('/api/check/'+ID+'/claim',{container_id:cur,bearbeiter:n,state});poll();
+  const st=await api('/api/check/'+ID+'/state');S.claims=st.claims;render();
+}
+async function finish(){
+  const total=S.items.length,done=S.items.filter(i=>S.results[i.id]).length;
+  if(done<total&&!confirm((total-done)+' Positionen sind noch ohne Eintrag. Check trotzdem abschließen?'))return;
+  const n=myName();if(!n)return;
+  await api('/api/check/'+ID+'/finish',{bearbeiter:n});location.href='/check/'+ID+'/nachfuellen';
+}
+async function reopen(){await api('/api/check/'+ID+'/reopen',{});load();}
+load();setInterval(poll,3000);
+</script>{% endraw %}</main></body></html>"""
+
+NACHFUELLEN_PAGE = HEAD + """
+<div id="app" class="muted">Lade …</div>
+<script>const ID={{cid}};</script>
+{% raw %}<script>
+""" + COMMON_JS + """
+let D=null;
+const MS={fehlt:'Fehlt',zu_wenig:'Zu wenig',abgelaufen:'Abgelaufen',defekt:'Defekt'};
+async function load(){D=await api('/api/check/'+ID+'/mangel');render();showWho();}
+function render(){
+  const c=D.check;let h=`<h1>Nachfüllen: ${esc(c.rufname)} · ${esc(c.kennzeichen)}</h1><div class="muted">${esc(c.datum)} · Check ${c.status==='offen'?'<b>noch offen</b>':'abgeschlossen'} · <a href="/check/${ID}">zurück zum Check</a></div>`;
+  for(const [liste,lager] of [['Allgemein','Materiallager'],['Medikamente','Medikamententresor']]){
+    const ls=D.lines.filter(l=>l.liste===liste);
+    h+=`<div class="card"><h2 style="margin-top:0">${liste} <span class="muted">· Entnahme aus: ${lager}</span></h2>`;
+    if(!ls.length)h+='<div class="muted">Nichts nachzufüllen.</div>';
+    for(const l of ls){
+      const done=l.refill_status!=='offen';
+      h+=`<div class="row ${done?(l.rest>0?'bad':'ok'):''}"><div class="soll">${l.need}×</div><div><div class="name">${esc(l.name)} <span class="badge b-bad">${MS[l.mangel]}${l.mangel==='zu_wenig'&&l.ist!=null?' (vorhanden '+l.ist+')':''}</span></div><div class="hint">${esc(l.ort)}${l.verfall_datum?' · Verfall '+esc(l.verfall_datum):''}${l.bemerkung?' · „'+esc(l.bemerkung)+'“':''}${l.kategorie==='Hygiene'?' · Hygiene':''}</div>${done?`<div class="hint"><b>${l.refill_status==='aufgefuellt'?'Aufgefüllt: '+l.menge:'Nicht verfügbar'}</b>${l.rest>0?' · '+l.rest+' fehlen → Bestellung':''}</div>`:''}</div>
+        <div class="acts"><input type="number" min="0" id="m${l.item_id}" value="${done&&l.refill_status==='aufgefuellt'?l.menge:l.need}" style="width:80px" title="Menge aufgefüllt"><button class="good" onclick="act(${l.item_id},'aufgefuellt')">Aufgefüllt</button><button class="bad" onclick="act(${l.item_id},'nicht_verfuegbar')">Nicht verfügbar</button>${done?`<button class="small" onclick="act(${l.item_id},'offen')">zurücksetzen</button>`:''}</div></div>`;
+    }
+    h+='</div>';
+  }
+  const miss=D.lines.filter(l=>l.rest>0);
+  h+='<h2>Bestellung / Fehlmeldung</h2>';
+  for(const [liste,tit] of [['Allgemein','Bestellung Materiallager'],['Medikamente','Fehlmeldung Medikamente (Tresor-Team, Bestellung über Apotheke)']]){
+    const ls=miss.filter(l=>l.liste===liste);
+    h+=`<div class="card"><h3 style="margin-top:0">${tit} – für Fahrzeug ${esc(c.kennzeichen)}</h3>`;
+    h+=ls.length?'<table><tr><th>Material</th><th>Menge</th></tr>'+ls.map(l=>`<tr><td>${esc(l.name)}</td><td>${l.rest}</td></tr>`).join('')+'</table><p class="noprint"><button onclick="window.print()">Drucken</button> <button onclick="copy(\\''+liste+'\\')">Als Text kopieren</button></p>':'<div class="muted">Nichts zu bestellen (oder noch nicht bearbeitet).</div>';
+    h+='</div>';
+  }
+  $('#app').innerHTML=h;
+}
+async function act(item,status){
+  const n=myName();if(!n)return;const m=status==='aufgefuellt'?(+($('#m'+item).value)||0):0;
+  await api('/api/check/'+ID+'/refill',{item_id:item,status,menge:m,bearbeiter:n});load();
+}
+function copy(liste){const c=D.check;const t=D.lines.filter(l=>l.liste===liste&&l.rest>0).map(l=>l.rest+' × '+l.name).join('\\n');
+  navigator.clipboard.writeText((liste==='Allgemein'?'Bestellung Materiallager':'Fehlmeldung Medikamente')+' – '+c.kennzeichen+' – '+c.datum+'\\n'+t).then(()=>toast('Kopiert'));}
+load();
+</script>{% endraw %}</main></body></html>"""
+
+BESTELLUNG_PAGE = HEAD + """
+<h1>Offene Bestellungen</h1>
+<p class="muted">Alle Mengen aus abgeschlossenen Checks, die weder aufgefüllt noch als bestellt markiert sind – pro Artikel zusammengefasst.</p>
+<div id="app" class="muted">Lade …</div>
+{% raw %}<script>
+""" + COMMON_JS + """
+let L=[];
+async function load(){L=(await api('/api/bestellung')).lines;render();showWho();}
+function render(){
+  let h='';
+  for(const [liste,tit] of [['Allgemein','Bestellung Materiallager (allgemein und Hygiene)'],['Medikamente','Fehlmeldung Medikamente (Tresor-Team)']]){
+    const ls=L.filter(l=>l.liste===liste);
+    h+=`<div class="card"><h2 style="margin-top:0">${tit}</h2>`;
+    h+=ls.length?'<table><tr><th>Artikel</th><th>Menge</th><th>Bestellnr.</th><th>Fahrzeuge</th></tr>'+ls.map(l=>`<tr><td>${esc(l.name)}</td><td><b>${l.menge}</b></td><td>${esc(l.bestellnr||'')}</td><td class="hint">${esc(l.fahrzeuge.join(', '))}</td></tr>`).join('')+`</table><p class="noprint"><button onclick="window.print()">Drucken</button> <button onclick="copy('${liste}')">Als Text kopieren</button> <button class="pri" onclick="ordered('${liste}')">Alle als bestellt markieren</button></p>`:'<div class="muted">Nichts offen.</div>';
+    h+='</div>';
+  }
+  $('#app').innerHTML=h;
+}
+function copy(liste){navigator.clipboard.writeText(L.filter(l=>l.liste===liste).map(l=>l.menge+' × '+l.name).join('\\n')).then(()=>toast('Kopiert'));}
+async function ordered(liste){if(!confirm('Alle offenen Positionen dieser Liste als bestellt markieren?'))return;
+  await api('/api/bestellung/bestellt',{keys:L.filter(l=>l.liste===liste).flatMap(l=>l.keys)});load();}
+load();
+</script>{% endraw %}</main></body></html>"""

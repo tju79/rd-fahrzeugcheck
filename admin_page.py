@@ -1,0 +1,236 @@
+from pages import COMMON_JS, HEAD
+
+EXTRA_CSS = """
+<style>
+.atabs{display:flex;gap:6px;border-bottom:2px solid var(--line);margin:8px 0 14px;flex-wrap:wrap}
+.atab{padding:10px 18px;cursor:pointer;font-weight:700;border-radius:10px 10px 0 0;color:var(--mut)}
+.atab.act{background:#fff;color:var(--red);border:1px solid var(--line);border-bottom:2px solid #fff;margin-bottom:-2px}
+.split{display:grid;grid-template-columns:minmax(340px,4fr) minmax(520px,7fr);gap:14px;align-items:start}
+.pane{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
+.list{max-height:68vh;overflow:auto;margin-top:8px;border-top:1px solid var(--line)}
+.li{display:flex;gap:8px;align-items:center;padding:9px 8px;border-bottom:1px solid var(--line);cursor:pointer}
+.li:hover{background:#f4f6f9}.li.sel{background:#e8f0fd;box-shadow:inset 4px 0 0 var(--blue)}
+.li .n{flex:1;font-weight:600}.li .m{font-size:13px;color:var(--mut);white-space:nowrap}
+.chipbar{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+.chip{padding:5px 12px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-size:14px;background:#fff;font-weight:600}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.chip.all.on{background:var(--ok);border-color:var(--ok)}
+.b-all{background:var(--ok);color:#fff}.b-part{background:#e3e8ef;color:#2b3440}.b-med{background:#e8e0f7;color:#4a2d8a}.b-hyg{background:#dff3f7;color:#0b5566}
+.sticky{position:sticky;top:8px}
+.tree .li{padding-left:calc(8px + var(--d,0) * 18px)}
+.ptab td,.ptab th{font-size:14px}
+.ptab select,.ptab input{min-height:34px;padding:4px 6px;font-size:14px}.ptab select{min-width:120px}
+main{max-width:1600px!important}
+.badge{white-space:nowrap}
+.place{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:#fafbfc}
+.place .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;align-items:end}
+.place .f2{grid-column:1/-1}
+.place label{margin:0 0 2px;font-size:12px}
+.place select,.place input[type=number]{width:100%;min-height:38px;padding:5px 8px;font-size:15px}
+.place .ck{display:flex;gap:14px;align-items:center;min-height:38px}
+.place .ck label{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--ink);margin:0}
+.place .ck input{width:20px;height:20px;min-height:0}
+.empty{padding:30px;text-align:center;color:var(--mut)}
+@media(max-width:1250px){.split{grid-template-columns:1fr!important}.sticky{position:static}.list{max-height:50vh}}
+</style>
+"""
+
+ADMIN_PAGE = HEAD.replace("</head>", EXTRA_CSS + "</head>") + """
+<h1>Konfiguration <span class="muted" style="font-size:15px">(am PC)</span></h1>
+<div class="atabs" id="tabs"></div>
+<div id="app" class="muted">Lade …</div>
+{% raw %}<script>
+""" + COMMON_JS + """
+const TL={ktw:'KTW',nktw:'NKTW',rtw:'RTW',nef:'NEF'};
+const ARTEN=['Bereich','Schrank','Fach','Staufach','Tasche','Rucksack','Mappe','Modultasche'];
+const PRUEF=['Menge','Vorhanden','Funktion','Datum','Messwert','Gerätecheck'];
+let KATS=[];
+let A=null,tab='artikel',q='',fGilt='',fKat='',fVerf=false,fMehr=false,selA=null,selC=null;
+const tabs=[['artikel','Artikel'],['behaelter','Behältnisse'],['fahrzeuge','Rufnamen & Kennzeichen'],['liste','Soll-Liste & Version'],['allg','Wachen & Einstellungen']];
+
+async function load(){A=await api('/api/admin');derive();render();showWho();}
+function derive(){
+  KATS=A.kategorien.map(k=>k.name);A.kl={};A.kategorien.forEach(k=>A.kl[k.name]=k.liste);
+  A.cmap={};A.tpl={};A.types=[];
+  for(const t of A.templates){A.tpl[t.template.id]=t.template;for(const ty of t.template.typen.split(','))if(!A.types.includes(ty))A.types.push(ty);
+    for(const c of t.containers)A.cmap[c.id]=c;}
+  A.arts={};
+  for(const t of A.templates)for(const i of t.items){
+    const a=A.arts[i.artikel_id]||(A.arts[i.artikel_id]={id:i.artikel_id,name:i.name,kategorie:i.kategorie,bestellnr:i.bestellnr,lieferant:i.lieferant,items:[],types:new Set(),soll:0,verf:false});
+    a.items.push(i);a.soll+=i.soll||0;if(i.verfall)a.verf=true;
+    for(const ty of typesOf(i))a.types.add(ty);
+  }
+  for(const a of Object.values(A.arts)){a.alle=A.types.every(t=>a.types.has(t));}
+}
+function typesOf(i){const t=A.tpl[i.template_id];return i.gueltig==='alle'?t.typen.split(','):[i.gueltig];}
+const gl=a=>a.alle?'Alle Fahrzeuge':'nur '+[...a.types].map(t=>TL[t]||t).join(' + ');
+function render(){
+  $('#tabs').innerHTML=tabs.map(([k,v])=>`<div class="atab ${tab===k?'act':''}" onclick="tab='${k}';render()">${v}</div>`).join('');
+  $('#app').innerHTML=tab==='artikel'?vArtikel():tab==='behaelter'?vBehaelter():tab==='liste'?vListe():tab==='fahrzeuge'?vFz():vAllg();
+}
+
+/* ---------------- Artikel ---------------- */
+function filtered(){
+  const s=q.trim().toLowerCase();
+  return Object.values(A.arts).filter(a=>{
+    if(s&&!a.name.toLowerCase().includes(s))return false;
+    if(fGilt==='alle'&&!a.alle)return false;
+    if(fGilt.startsWith('nur:')){const t=fGilt.slice(4);if(!(a.types.size===1&&a.types.has(t)))return false;}
+    if(fKat&&a.kategorie!==fKat)return false;
+    if(fVerf&&!a.verf)return false;
+    if(fMehr&&a.items.length<2)return false;
+    return true;}).sort((x,y)=>x.name.localeCompare(y.name,'de'));
+}
+function vArtikel(){
+  const L=filtered(),tot=Object.keys(A.arts).length,nAll=Object.values(A.arts).filter(a=>a.alle).length;
+  const chip=(on,lbl,js,cls)=>`<span class="chip ${cls||''} ${on?'on':''}" onclick="${js}">${lbl}</span>`;
+  let h=`<div class="split"><div class="pane"><input placeholder="Artikel suchen …" value="${esc(q)}" oninput="q=this.value;keepFocus(this)" id="srch">
+   <div class="chipbar">${chip(fGilt==='','Alle ('+tot+')',"fGilt='';render()")}${chip(fGilt==='alle','✔ Auf allen Fahrzeugen ('+nAll+')',"fGilt='alle';render()",'all')}${A.types.length>1?A.types.map(t=>chip(fGilt==='nur:'+t,'nur '+(TL[t]||t),"fGilt='nur:"+t+"';render()")).join(''):''}</div>
+   <div class="chipbar">${chip(fKat==='','Alle Kategorien',"fKat='';render()")}${KATS.map(k=>chip(fKat===k,k,"fKat='"+k+"';render()")).join('')}${chip(fVerf,'Mit Verfallsdatum',"fVerf=!fVerf;render()")}${chip(fMehr,'An mehreren Orten',"fMehr=!fMehr;render()")}</div>
+   <div class="muted">${L.length} Artikel</div><div class="list">`;
+  h+=L.map(a=>`<div class="li ${selA===a.id?'sel':''}" onclick="selA=${a.id};render()"><span class="n">${esc(a.name)}</span>`
+    +(a.alle?'<span class="badge b-all">Alle Fahrzeuge</span>':`<span class="badge b-part">${esc(gl(a))}</span>`)
+    +(A.kl[a.kategorie]==='Medikamente'?`<span class="badge b-med">${esc(a.kategorie)}</span>`:a.kategorie!=='Allgemein'?`<span class="badge b-hyg">${esc(a.kategorie)}</span>`:'')
+    +`<span class="m">${a.items.length} Ort${a.items.length===1?'':'e'} · ${a.soll||'–'}×</span></div>`).join('')||'<div class="empty">Keine Treffer.</div>';
+  h+='</div></div><div class="pane sticky">'+(A.arts[selA]?aDetail(A.arts[selA]):'<div class="empty">Artikel links anklicken, um alle Orte und Sollmengen zu sehen und zu ändern.</div>')+'</div></div>';
+  return h;
+}
+function keepFocus(el){const p=el.selectionStart;render();const n=$('#srch');n.focus();n.setSelectionRange(p,p);}
+function aDetail(a){
+  let h=`<h2 style="margin-top:0">${esc(a.name)} ${a.alle?'<span class="badge b-all">Alle Fahrzeuge</span>':'<span class="badge b-part">'+esc(gl(a))+'</span>'}</h2>
+   <div class="muted">Änderungen an Name, Kategorie, Bestellnummer und Lieferant gelten für <b>alle</b> Orte dieses Artikels.</div>
+   <div class="grid" style="margin-top:6px"><div><label>Name</label><input value="${esc(a.name)}" onchange="aPatch(${a.id},{name:this.value})"></div>
+   <div><label>Kategorie</label><select onchange="aPatch(${a.id},{kategorie:this.value})">${KATS.map(k=>`<option ${k===a.kategorie?'selected':''}>${esc(k)}</option>`).join('')}</select></div>
+   <div><label>Bestellnummer / PZN</label><input value="${esc(a.bestellnr)}" onchange="aPatch(${a.id},{bestellnr:this.value})"></div>
+   <div><label>Lieferant</label><input value="${esc(a.lieferant)}" onchange="aPatch(${a.id},{lieferant:this.value})"></div></div>
+   <h3>Orte im Fahrzeug (${a.items.length})</h3>`;
+  h+=a.items.map(i=>`<div class="place"><div class="g"><div class="f2"><label>Behältnis</label>${contSel(i)}</div>
+    <div><label>Soll</label><input type="number" min="0" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></div>
+    <div><label>Gilt für</label>${giltSel(i)}</div>
+    <div><label>Prüfart</label><select onchange="iPatch(${i.id},{pruefart:this.value})">${PRUEF.map(p=>`<option ${p===i.pruefart?'selected':''}>${p}</option>`).join('')}</select></div>
+    <div class="ck"><label><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})">Verfall</label><label><input type="checkbox" ${i.optional?'checked':''} onchange="iPatch(${i.id},{optional:this.checked?1:0})">Optional</label><button class="small" title="Nur diesen Ort entfernen" onclick="iDel(${i.id})">✕ entfernen</button></div></div>
+    ${i.hinweis?`<div class="hint" style="margin-top:6px">Hinweis: ${esc(i.hinweis)}</div>`:''}</div>`).join('');
+  h+=`<div class="bar"><b>Weiterer Ort:</b><select id="addc" style="max-width:260px">${Object.values(A.cmap).map(c=>`<option value="${c.id}">${esc(c.pfad)}</option>`).join('')}</select><input id="adds" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addPlace(${a.id})">Hinzufügen</button></div>
+   <div class="bar"><span>Doppelt vorhanden?</span><select id="mrg" style="max-width:260px"><option value="">Zusammenführen mit …</option>${Object.values(A.arts).filter(x=>x.id!==a.id).sort((x,y)=>x.name.localeCompare(y.name,'de')).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><button onclick="merge(${a.id})">Zusammenführen</button><button class="bad" onclick="aDel(${a.id})">Überall entfernen</button></div>`;
+  return h;
+}
+function contSel(i){return `<select style="width:100%" onchange="iPatch(${i.id},{container_id:this.value})">${Object.values(A.cmap).filter(c=>c.template_id===i.template_id).map(c=>`<option value="${c.id}" ${c.id==i.container_id?'selected':''}>${esc(c.pfad)}</option>`).join('')}</select>`;}
+function giltSel(i){const t=A.tpl[i.template_id],ty=t.typen.split(',');
+  return `<select onchange="iPatch(${i.id},{gueltig:this.value})"><option value="alle" ${i.gueltig==='alle'?'selected':''}>${ty.length>1?'alle ('+ty.map(x=>TL[x]||x).join('+')+')':'alle'}</option>${ty.length>1?ty.map(x=>`<option value="${x}" ${i.gueltig===x?'selected':''}>nur ${TL[x]||x}</option>`).join(''):''}</select>`;}
+
+/* ---------------- Behältnisse ---------------- */
+function vBehaelter(){
+  const all=Object.values(A.cmap).sort((a,b)=>a.sort-b.sort);
+  const cnt=id=>{const kids=new Set([id]);let ch=true;while(ch){ch=false;for(const c of all)if(c.parent_id&&kids.has(c.parent_id)&&!kids.has(c.id)){kids.add(c.id);ch=true;}}
+    return A.templates.reduce((n,t)=>n+t.items.filter(i=>kids.has(i.container_id)).length,0);};
+  const depth=c=>{let d=0;while(c.parent_id){c=A.cmap[c.parent_id];d++;}return d;};
+  let h=`<div class="split"><div class="pane"><div class="muted">${all.length} Behältnisse. Anklicken zeigt den Inhalt.</div><div class="list tree">`
+   +all.map(c=>`<div class="li ${selC===c.id?'sel':''}" style="--d:${depth(c)}" onclick="selC=${c.id};render()"><span class="n">${esc(c.name)}</span>${c.mobil?'<span class="badge b-part">mobil</span>':''}<span class="m">${cnt(c.id)} Pos.</span></div>`).join('')
+   +'</div></div><div class="pane sticky">';
+  const c=A.cmap[selC];
+  if(!c)h+='<div class="empty">Behältnis links anklicken.</div>';
+  else{
+    const items=A.templates.flatMap(t=>t.items).filter(i=>i.container_id===c.id);
+    h+=`<h2 style="margin-top:0">${esc(c.pfad)}</h2><div class="grid"><div><label>Art</label><select onchange="cPatch(${c.id},{art:this.value})">${ARTEN.map(a=>`<option ${a===c.art?'selected':''}>${a}</option>`).join('')}</select></div>
+     <div><label>Mobil (Tasche/Rucksack/Mappe)</label><select onchange="cPatch(${c.id},{mobil:+this.value})"><option value="0" ${c.mobil?'':'selected'}>nein</option><option value="1" ${c.mobil?'selected':''}>ja</option></select></div>
+     <div style="grid-column:1/-1"><label>Standort im Fahrzeug ${c.mobil?'(wird im Check angezeigt)':''}</label><input value="${esc(c.standort)}" placeholder="z. B. Deckenfach" onchange="cPatch(${c.id},{standort:this.value})"></div></div>
+     <h3>Direkt enthaltene Artikel (${items.length})</h3>`;
+    h+=items.length?'<div style="overflow:auto;max-height:46vh"><table class="ptab"><tr><th>Artikel</th><th>Soll</th><th>Gilt für</th><th>Verfall</th></tr>'+items.map(i=>{const a=A.arts[i.artikel_id];
+      return `<tr><td><a href="#" onclick="selA=${i.artikel_id};tab='artikel';render();return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}</td><td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td><td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td></tr>`;}).join('')+'</table></div>':'<div class="muted">Dieses Behältnis enthält selbst keine Artikel (nur Unterfächer).</div>';
+    h+=`<div class="bar"><b>Neu:</b><input id="nn" placeholder="Artikel" style="max-width:220px"><input id="ns" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addToC(${c.id})">Hinzufügen</button></div>`;
+  }
+  return h+'</div></div>';
+}
+
+/* ---------------- Liste / Allgemein ---------------- */
+function vListe(){
+  return A.templates.map(t=>{const tp=t.template;return `<div class="card"><h2 style="margin-top:0">${esc(tp.name)} <span class="muted">(${tp.typen.split(',').map(x=>TL[x]||x).join(' + ')})</span></h2><div class="grid">
+   <div><label>Name</label><input value="${esc(tp.name)}" onchange="tpl(${tp.id},'name',this.value)"></div>
+   <div><label>Version</label><input value="${esc(tp.version)}" onchange="tpl(${tp.id},'version',this.value)"></div>
+   <div><label>Freigegeben von</label><input value="${esc(tp.freigabe_von)}" onchange="tpl(${tp.id},'freigabe_von',this.value)"></div>
+   <div><label>Freigabedatum</label><input type="date" value="${esc(tp.freigabe_datum)}" onchange="tpl(${tp.id},'freigabe_datum',this.value)"></div></div>
+   <p class="muted">${esc(tp.hinweis)} Neue Checks speichern die Version, mit der sie gestartet wurden. ${t.items.length} Positionen, ${t.containers.length} Behältnisse.</p></div>`;}).join('');
+}
+function vFz(){
+  const ty=Object.entries(A.typen),w=A.wachen,bn=Object.entries(A.bauart_name);
+  const kzOpt=(r)=>{const b=({ktw:'ktw',nktw:'ktw',rtw:'rtw',nef:'nef'})[r.typ];return '<option value="">– keins –</option>'+A.kennzeichen.filter(k=>k.bauart===b&&!k.ersatz).map(k=>`<option value="${k.id}" ${k.id===r.regel_kz_id?'selected':''}>${esc(k.kz)}</option>`).join('');};
+  const rrow=r=>`<div class="place"><div class="g">
+   <div class="f2"><label>Rufname</label><input value="${esc(r.name)}" onchange="rnP(${r.id},{name:this.value})"></div>
+   <div><label>Typ</label><select onchange="rnP(${r.id},{typ:this.value,regel_kz_id:''})">${ty.map(([k,v])=>`<option value="${k}" ${k===r.typ?'selected':''}>${esc(v.split(' ').pop().replace(/[()]/g,''))}</option>`).join('')}</select></div>
+   <div><label>Rettungswache</label><select onchange="rnP(${r.id},{wache_id:this.value})"><option value="">–</option>${w.map(x=>`<option value="${x.id}" ${x.id===r.wache_id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
+   <div><label>Regel-Kennzeichen</label><select onchange="rnP(${r.id},{regel_kz_id:this.value})">${kzOpt(r)}</select></div>
+   <div class="ck"><label><input type="checkbox" ${r.aktiv?'checked':''} onchange="rnP(${r.id},{aktiv:this.checked})">Aktiv</label><button class="small" onclick="rnDel(${r.id})">✕</button></div></div>
+   ${r.n_checks?`<div class="hint" style="margin-top:6px">${r.n_checks} Check(s) vorhanden – bleiben unverändert.</div>`:''}</div>`;
+  const krow=k=>`<div class="place"><div class="g">
+   <div class="f2"><label>Kennzeichen</label><input value="${esc(k.kz)}" onchange="kzP(${k.id},{kz:this.value})"></div>
+   <div><label>Bauart</label><select onchange="kzP(${k.id},{bauart:this.value})">${bn.map(([b,n])=>`<option value="${b}" ${b===k.bauart?'selected':''}>${n}</option>`).join('')}</select></div>
+   <div class="ck"><label><input type="checkbox" ${k.ersatz?'checked':''} onchange="kzP(${k.id},{ersatz:this.checked})">Ersatzfahrzeug</label><label><input type="checkbox" ${k.aktiv?'checked':''} onchange="kzP(${k.id},{aktiv:this.checked})">Aktiv</label><button class="small" onclick="kzDel(${k.id})">✕</button></div></div>
+   ${k.n_checks?`<div class="hint" style="margin-top:6px">${k.n_checks} Check(s) vorhanden – bleiben unverändert.</div>`:''}</div>`;
+  return `<div class="card"><h2 style="margin-top:0">Neues Fahrzeug anlegen</h2>
+   <p class="muted">Eine Maske für Rufname, Kennzeichen und Wache. Das Kennzeichen wird als Regelfahrzeug dem Rufname zugeordnet. Ersatzfahrzeuge legen Sie unten bei „Kennzeichen“ an.</p>
+   <div class="place"><div class="g">
+    <div><label>Fahrzeugtyp</label><select id="nf_typ">${ty.map(([k,v])=>`<option value="${k}">${esc(v.split(' ').pop().replace(/[()]/g,''))}</option>`).join('')}</select></div>
+    <div><label>Rufname</label><input id="nf_rn" placeholder="z. B. 5-83-1" autocomplete="off"></div>
+    <div><label>Kennzeichen</label><input id="nf_kz" placeholder="z. B. HG-RK 3002" autocomplete="off"></div>
+    <div><label>Rettungswache</label><select id="nf_w"><option value="">– wählen –</option>${w.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
+    <div class="ck"><button class="pri" onclick="nfSave()">Fahrzeug speichern</button></div></div></div></div>
+   <div class="split" style="grid-template-columns:1fr 1fr">
+   <div class="card"><h2 style="margin-top:0">Rufnamen</h2><p class="muted">Pro Rufname: Typ, Wache und das Kennzeichen des Regelfahrzeugs. Beim Check wird dieses Kennzeichen vorausgewählt und kann durch ein Ersatzfahrzeug getauscht werden.</p>
+    ${A.rufnamen.length?A.rufnamen.map(rrow).join(''):'<div class="empty">Noch keine Rufnamen.</div>'}<p><button class="pri" onclick="rnAdd()">+ Rufname</button></p></div>
+   <div class="card"><h2 style="margin-top:0">Kennzeichen</h2><p class="muted">Regelfahrzeuge und Ersatzfahrzeuge je Bauart. KTW und NKTW teilen sich einen Pool.</p>
+    ${A.kennzeichen.length?A.kennzeichen.map(krow).join(''):'<div class="empty">Noch keine Kennzeichen.</div>'}
+    <p>${bn.map(([b,n])=>`<button onclick="kzAdd('${b}',0)">+ ${n}</button> <button onclick="kzAdd('${b}',1)">+ ${n} Ersatz</button> `).join('<br>')}</p></div></div>`;
+}
+async function nfSave(){
+  const typ=$('#nf_typ').value,rn=$('#nf_rn').value.trim(),kz=$('#nf_kz').value.trim().toUpperCase(),w=$('#nf_w').value;
+  if(!rn||!kz||!w)return alert('Bitte Rufname, Kennzeichen und Rettungswache angeben.');
+  if(A.rufnamen.some(r=>r.name.toLowerCase()===rn.toLowerCase()))return alert('Dieser Rufname existiert bereits.');
+  const b=({ktw:'ktw',nktw:'ktw',rtw:'rtw',nef:'nef'})[typ];
+  try{
+    let k=A.kennzeichen.find(k=>k.kz===kz);
+    if(k&&k.bauart!==b)return alert('Das Kennzeichen ist bereits einer anderen Bauart zugeordnet.');
+    const kid=k?k.id:(await api('/api/admin/kennzeichen',{kz,bauart:b,ersatz:0})).id;
+    const r=await api('/api/admin/rufname',{name:rn,typ,wache_id:w});
+    await api('/api/admin/rufname/'+r.id,{regel_kz_id:kid},'PATCH');
+    toast('Fahrzeug gespeichert');await reload();
+  }catch(e){alert(e.message);await reload();}
+}
+const katP=(id,p)=>wrap(api('/api/admin/kategorie/'+id,p,'PATCH'));
+const katAdd=()=>wrap(api('/api/admin/kategorie',{name:$('#nk').value}));
+function katDel(id){if(confirm('Kategorie löschen?'))wrap(api('/api/admin/kategorie/'+id,undefined,'DELETE'));}
+const rnP=(id,p)=>wrap(api('/api/admin/rufname/'+id,p,'PATCH'));
+const kzP=(id,p)=>wrap(api('/api/admin/kennzeichen/'+id,p,'PATCH'));
+const rnAdd=()=>wrap(api('/api/admin/rufname',{typ:'ktw'}));
+const kzAdd=(b,e)=>wrap(api('/api/admin/kennzeichen',{bauart:b,ersatz:e}));
+function rnDel(id){if(confirm('Rufname löschen? Bereits erfasste Checks bleiben erhalten.'))wrap(api('/api/admin/rufname/'+id,undefined,'DELETE'));}
+function kzDel(id){if(confirm('Kennzeichen löschen? Bereits erfasste Checks bleiben erhalten.'))wrap(api('/api/admin/kennzeichen/'+id,undefined,'DELETE'));}
+function vAllg(){
+  return `<div class="card"><h2 style="margin-top:0">Rettungswachen (Dropdown beim Check)</h2><div>${A.wachen.map(w=>`<span class="badge b-ok" style="font-size:15px;margin:3px">${esc(w.name)} <a href="#" onclick="delW(${w.id});return false">✕</a></span>`).join('')}</div>
+   <p><input id="nw" placeholder="Neue Wache" style="max-width:300px;display:inline-block"> <button onclick="addW()">Hinzufügen</button></p></div>
+   <div class="card"><h2 style="margin-top:0">Artikel-Kategorien</h2><p class="muted">Die Kategorie bestimmt, auf welcher Nachfüllliste ein Artikel erscheint: <b>Allgemein</b> = Materiallager, <b>Medikamente</b> = Medikamententresor. Eine Umbenennung gilt für alle Artikel der Kategorie.</p>
+   ${A.kategorien.map(k=>`<div class="place"><div class="g"><div class="f2"><label>Name</label><input value="${esc(k.name)}" onchange="katP(${k.id},{name:this.value})"></div>
+    <div><label>Nachfüllliste</label><select onchange="katP(${k.id},{liste:this.value})"><option ${k.liste==='Allgemein'?'selected':''} value="Allgemein">Allgemein (Materiallager)</option><option ${k.liste==='Medikamente'?'selected':''} value="Medikamente">Medikamente (Tresor)</option></select></div>
+    <div class="ck"><span class="muted">${k.n} Artikel</span><button class="small" onclick="katDel(${k.id})">✕</button></div></div></div>`).join('')}
+   <p><input id="nk" placeholder="Neue Kategorie" style="max-width:260px;display:inline-block"> <button onclick="katAdd()">Hinzufügen</button></p></div>
+   <div class="card"><h2 style="margin-top:0">Verfallsvorlauf</h2><label>Monate (0 = nur laufender Monat, 1 = auch Folgemonat)</label>
+   <input type="number" min="0" max="6" value="${A.verfall_vorlauf}" style="max-width:120px" onchange="api('/api/admin/setting',{key:'verfall_vorlauf',value:this.value}).then(()=>toast('Gespeichert'))"></div>`;
+}
+
+/* ---------------- Aktionen ---------------- */
+const ok=()=>toast('Gespeichert');
+async function wrap(p){try{await p;ok();await reload();}catch(e){alert(e.message);await reload();}}
+async function reload(){const y=window.scrollY,l=document.querySelector('.list'),ls=l?l.scrollTop:0;A=await api('/api/admin');derive();render();window.scrollTo(0,y);const l2=document.querySelector('.list');if(l2)l2.scrollTop=ls;}
+const aPatch=(id,p)=>wrap(api('/api/admin/artikel/'+id,p,'PATCH'));
+const iPatch=(id,p)=>wrap(api('/api/admin/item/'+id,p,'PATCH'));
+const cPatch=(id,p)=>wrap(api('/api/admin/container/'+id,p,'PATCH'));
+const tpl=(id,k,v)=>wrap(api('/api/admin/template/'+id,{[k]:v},'PATCH'));
+async function iDel(id){if(confirm('Diesen Ort aus der Soll-Liste entfernen? Bereits erfasste Checks bleiben erhalten.'))wrap(api('/api/admin/item/'+id,undefined,'DELETE'));}
+async function aDel(id){const a=A.arts[id];if(confirm('„'+a.name+'“ aus allen '+a.items.length+' Orten entfernen? Bereits erfasste Checks bleiben erhalten.')){selA=null;wrap(api('/api/admin/artikel/'+id,undefined,'DELETE'));}}
+async function merge(id){const to=$('#mrg').value;if(!to)return alert('Bitte Zielartikel wählen.');const a=A.arts[id],b=A.arts[to];
+  if(confirm('„'+a.name+'“ mit „'+b.name+'“ zusammenführen? Alle Orte von „'+a.name+'“ gehören dann zu „'+b.name+'“.')){selA=+to;wrap(api('/api/admin/artikel/'+id+'/merge',{into:to}));}}
+function addPlace(aid){const a=A.arts[aid];wrap(api('/api/admin/item',{container_id:$('#addc').value,name:a.name,soll:$('#adds').value}));}
+function addToC(cid){const n=$('#nn').value.trim();if(!n)return;wrap(api('/api/admin/item',{container_id:cid,name:n,soll:$('#ns').value}));}
+async function addW(){await api('/api/admin/wache',{name:$('#nw').value});reload();}
+async function delW(id){try{await api('/api/admin/wache/'+id,undefined,'DELETE');reload();}catch(e){alert(e.message);}}
+load();
+</script>{% endraw %}</main></body></html>"""

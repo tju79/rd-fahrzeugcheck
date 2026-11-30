@@ -1,0 +1,679 @@
+import datetime
+import os
+import sqlite3
+
+from flask import Flask, abort, g, jsonify, redirect, render_template_string, request
+
+import seed
+from admin_page import ADMIN_PAGE
+from pages import BESTELLUNG_PAGE, CHECK_PAGE, HOME_PAGE, NACHFUELLEN_PAGE
+
+DB_PATH = os.environ.get("DB_PATH", "/data/check.db")
+app = Flask(__name__)
+
+BAUART = {"ktw": "ktw", "nktw": "ktw", "rtw": "rtw", "nef": "nef"}  # KTW und NKTW teilen sich den Kennzeichen-Pool
+BAUART_NAME = {"ktw": "KTW / NKTW", "rtw": "RTW", "nef": "NEF"}
+TYPEN = {"ktw": "Krankenwagen (KTW)", "nktw": "Notfallkrankenwagen (NKTW)",
+         "rtw": "Rettungswagen (RTW)", "nef": "Notarzteinsatzfahrzeug (NEF)"}
+STATUS = {"ok", "fehlt", "zu_wenig", "abgelaufen", "defekt", "na"}
+DEFAULT_WACHEN = ["RW Bad Homburg", "RW Königstein", "RW Kronberg", "RW Schmitten", "RW Köppern"]
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS wache(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL);
+CREATE TABLE IF NOT EXISTS rufname(id INTEGER PRIMARY KEY, name TEXT, typ TEXT, wache_id INTEGER, regel_kz_id INTEGER, aktiv INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS kennzeichen(id INTEGER PRIMARY KEY, kz TEXT, bauart TEXT, ersatz INTEGER DEFAULT 0, aktiv INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS kategorie(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, liste TEXT DEFAULT 'Allgemein');
+CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS template(id INTEGER PRIMARY KEY, name TEXT, typen TEXT, version TEXT,
+  freigabe_von TEXT, freigabe_datum TEXT, hinweis TEXT);
+CREATE TABLE IF NOT EXISTS container(id INTEGER PRIMARY KEY, template_id INTEGER, parent_id INTEGER,
+  name TEXT, art TEXT, mobil INTEGER DEFAULT 0, standort TEXT DEFAULT '', sort INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS artikel(id INTEGER PRIMARY KEY, name TEXT UNIQUE, kategorie TEXT DEFAULT 'Allgemein',
+  bestellnr TEXT DEFAULT '', lieferant TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS item(id INTEGER PRIMARY KEY, template_id INTEGER, container_id INTEGER, artikel_id INTEGER,
+  soll INTEGER, soll_art TEXT, pruefart TEXT, verfall INTEGER DEFAULT 0, gueltig TEXT DEFAULT 'alle',
+  optional INTEGER DEFAULT 0, hinweis TEXT DEFAULT '', sort INTEGER DEFAULT 0, aktiv INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS chk(id INTEGER PRIMARY KEY, template_id INTEGER, template_version TEXT, typ TEXT,
+  rufname TEXT, kennzeichen TEXT, wache_id INTEGER, datum TEXT, status TEXT DEFAULT 'offen',
+  erstellt_von TEXT, abgeschlossen_von TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS result(check_id INTEGER, item_id INTEGER, status TEXT, ist INTEGER, verfall_datum TEXT,
+  messwert TEXT, bemerkung TEXT, bearbeiter TEXT, updated_at TEXT, PRIMARY KEY(check_id, item_id));
+CREATE TABLE IF NOT EXISTS claim(check_id INTEGER, container_id INTEGER, bearbeiter TEXT, state TEXT, updated_at TEXT,
+  PRIMARY KEY(check_id, container_id));
+CREATE TABLE IF NOT EXISTS refill(check_id INTEGER, item_id INTEGER, menge INTEGER DEFAULT 0, status TEXT DEFAULT 'offen',
+  bestellt INTEGER DEFAULT 0, bearbeiter TEXT, updated_at TEXT, PRIMARY KEY(check_id, item_id));
+"""
+
+
+def now():
+    return datetime.datetime.now().isoformat(timespec="seconds")
+
+
+def db():
+    if "db" not in g:
+        g.db = sqlite3.connect(DB_PATH, timeout=15)
+        g.db.row_factory = sqlite3.Row
+    return g.db
+
+
+@app.teardown_appcontext
+def close_db(_):
+    d = g.pop("db", None)
+    if d is not None:
+        d.close()
+
+
+def q(sql, args=()):
+    return [dict(r) for r in db().execute(sql, args).fetchall()]
+
+
+def q1(sql, args=()):
+    r = db().execute(sql, args).fetchone()
+    return dict(r) if r else None
+
+
+def ex(sql, args=()):
+    cur = db().execute(sql, args)
+    db().commit()
+    return cur.lastrowid
+
+
+def get_setting(key, default):
+    r = q1("SELECT value FROM setting WHERE key=?", (key,))
+    return r["value"] if r else default
+
+
+def init_db():
+    os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
+    con = sqlite3.connect(DB_PATH)
+    con.execute("PRAGMA journal_mode=WAL")
+    con.executescript(SCHEMA)
+    if con.execute("SELECT COUNT(*) FROM template").fetchone()[0] == 0:
+        paths, items = seed.parse()
+        cur = con.execute(
+            "INSERT INTO template(name, typen, version, freigabe_von, freigabe_datum, hinweis) VALUES(?,?,?,?,?,?)",
+            ("KTW / NKTW (Ford Transit XL)", "ktw,nktw", "Entwurf %s (Basis: Bogen 1.3, 06/2024)" % datetime.date.today().isoformat(),
+             "", "", "Noch nicht freigegeben. Startdaten aus dem Muster-Bogen, angepasst nach Rückmeldung."))
+        tid = cur.lastrowid
+        cmap = {}
+        for n, p in enumerate(paths):
+            parts = p.split(" › ")
+            for d in range(1, len(parts) + 1):
+                sub = " › ".join(parts[:d])
+                if sub in cmap:
+                    continue
+                parent = cmap.get(" › ".join(parts[:d - 1])) if d > 1 else None
+                if d == 1:
+                    art, mobil, stand = seed.TOP_MOBIL.get(parts[0], ("Bereich", 0, ""))
+                else:
+                    art, mobil, stand = ("Fach", 0, "")
+                if parts[0] == "Materialschrank" and d == 2 and parts[1] == "O2 Tasche (neben Rucksack)":
+                    art, mobil = "Tasche", 1
+                cur = con.execute(
+                    "INSERT INTO container(template_id,parent_id,name,art,mobil,standort,sort) VALUES(?,?,?,?,?,?,?)",
+                    (tid, parent, parts[d - 1], art, mobil, stand, len(cmap)))
+                cmap[sub] = cur.lastrowid
+        for n, it in enumerate(items):
+            r = con.execute("SELECT id FROM artikel WHERE name=?", (it["name"],)).fetchone()
+            if r:
+                aid = r[0]
+                if it["kategorie"] != "Allgemein":
+                    con.execute("UPDATE artikel SET kategorie=? WHERE id=?", (it["kategorie"], aid))
+            else:
+                aid = con.execute("INSERT INTO artikel(name, kategorie) VALUES(?,?)", (it["name"], it["kategorie"])).lastrowid
+            con.execute(
+                "INSERT INTO item(template_id,container_id,artikel_id,soll,soll_art,pruefart,verfall,gueltig,optional,hinweis,sort)"
+                " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (tid, cmap[it["path"]], aid, it["soll"], it["soll_art"], it["pruefart"], it["verfall"], it["gueltig"],
+                 it["optional"], it["hinweis"], n))
+        for w in DEFAULT_WACHEN:
+            con.execute("INSERT OR IGNORE INTO wache(name) VALUES(?)", (w,))
+        con.execute("INSERT OR IGNORE INTO setting(key,value) VALUES('verfall_vorlauf','1')")
+        con.commit()
+    for n, l in (("Allgemein", "Allgemein"), ("Medikament", "Medikamente"), ("Hygiene", "Allgemein")):
+        con.execute("INSERT OR IGNORE INTO kategorie(name,liste) VALUES(?,?)", (n, l))
+    con.execute("INSERT OR IGNORE INTO kategorie(name,liste) SELECT DISTINCT kategorie, 'Allgemein' FROM artikel WHERE kategorie IS NOT NULL")
+    con.commit()
+    con.close()
+
+
+# ------------------------------------------------------------------ Hilfsfunktionen
+
+def top_of(cmap, cid):
+    while cmap[cid]["parent_id"]:
+        cid = cmap[cid]["parent_id"]
+    return cid
+
+
+def path_of(cmap, cid):
+    parts = []
+    while cid:
+        parts.append(cmap[cid]["name"])
+        cid = cmap[cid]["parent_id"]
+    return list(reversed(parts))
+
+
+def get_check(cid):
+    c = q1("SELECT c.*, w.name AS wache FROM chk c LEFT JOIN wache w ON w.id=c.wache_id WHERE c.id=?", (cid,))
+    if not c:
+        abort(404)
+    return c
+
+
+def check_items(c):
+    """Aktive Positionen, die für den Fahrzeugtyp des Checks gelten."""
+    rows = q("SELECT i.*, a.name, a.kategorie FROM item i JOIN artikel a ON a.id=i.artikel_id "
+             "WHERE i.template_id=? AND i.aktiv=1 ORDER BY i.sort", (c["template_id"],))
+    return [r for r in rows if r["gueltig"] in ("alle", c["typ"])]
+
+
+def container_map(tid):
+    return {r["id"]: r for r in q("SELECT * FROM container WHERE template_id=? ORDER BY sort", (tid,))}
+
+
+def verfall_grenze():
+    vor = int(get_setting("verfall_vorlauf", "1"))
+    t = datetime.date.today()
+    y, m = t.year, t.month + vor + 1
+    while m > 12:
+        m -= 12
+        y += 1
+    return datetime.date(y, m, 1) - datetime.timedelta(days=1)
+
+
+def state_of(cid):
+    c = get_check(cid)
+    res = {r["item_id"]: r for r in q("SELECT * FROM result WHERE check_id=?", (cid,))}
+    claims = q("SELECT * FROM claim WHERE check_id=?", (cid,))
+    return {"status": c["status"], "results": res, "claims": claims}
+
+
+def need_of(item, res):
+    st = res["status"]
+    soll = item["soll"] or 1
+    if st == "zu_wenig":
+        return max(1, soll - (res["ist"] or 0))
+    if st in ("fehlt", "abgelaufen", "defekt"):
+        return soll
+    return 0
+
+
+# ------------------------------------------------------------------ Seiten
+
+@app.route("/")
+def home():
+    return render_template_string(HOME_PAGE)
+
+
+@app.route("/check/<int:cid>")
+def check_page(cid):
+    get_check(cid)
+    return render_template_string(CHECK_PAGE, cid=cid)
+
+
+@app.route("/check/<int:cid>/nachfuellen")
+def refill_page(cid):
+    get_check(cid)
+    return render_template_string(NACHFUELLEN_PAGE, cid=cid)
+
+
+@app.route("/bestellung")
+def order_page():
+    return render_template_string(BESTELLUNG_PAGE)
+
+
+@app.route("/admin")
+def admin_page():
+    return render_template_string(ADMIN_PAGE)
+
+
+def kat_liste():
+    return {k["name"]: k["liste"] for k in q("SELECT name, liste FROM kategorie")}
+
+
+# ------------------------------------------------------------------ API: Start
+
+@app.get("/api/stamm")
+def api_stamm():
+    checks = q("SELECT c.id, c.typ, c.rufname, c.kennzeichen, c.datum, c.status, w.name AS wache "
+               "FROM chk c LEFT JOIN wache w ON w.id=c.wache_id ORDER BY c.id DESC LIMIT 40")
+    return jsonify(typen=TYPEN, wachen=q("SELECT * FROM wache ORDER BY name"),
+                   rufnamen=q("SELECT * FROM rufname WHERE aktiv=1 ORDER BY name"), kennzeichen=q("SELECT * FROM kennzeichen WHERE aktiv=1 ORDER BY ersatz, kz"), bauart=BAUART,
+                   verfuegbar=[t for tpl in q("SELECT typen FROM template") for t in tpl["typen"].split(",")],
+                   checks=checks)
+
+
+@app.post("/api/check")
+def api_check_new():
+    d = request.get_json(force=True)
+    typ = d.get("typ")
+    tpl = next((t for t in q("SELECT * FROM template") if typ in t["typen"].split(",")), None)
+    if not tpl:
+        return jsonify(error="Für diesen Fahrzeugtyp ist noch keine Soll-Liste hinterlegt."), 400
+    rn = q1("SELECT * FROM rufname WHERE id=? AND aktiv=1", (d.get("rufname_id") or 0,))
+    kz = q1("SELECT * FROM kennzeichen WHERE id=? AND aktiv=1", (d.get("kennzeichen_id") or 0,))
+    if not rn or not kz or not d.get("wache_id"):
+        return jsonify(error="Rufname, Kennzeichen und Rettungswache sind Pflicht."), 400
+    if kz["bauart"] != BAUART.get(typ):
+        return jsonify(error="Das Kennzeichen passt nicht zum Fahrzeugtyp."), 400
+    rufname, kz = rn["name"], kz["kz"]
+    cid = ex("INSERT INTO chk(template_id,template_version,typ,rufname,kennzeichen,wache_id,datum,erstellt_von,created_at)"
+             " VALUES(?,?,?,?,?,?,?,?,?)",
+             (tpl["id"], tpl["version"], typ, rufname, kz, d["wache_id"], datetime.date.today().isoformat(),
+              d.get("name", ""), now()))
+    return jsonify(id=cid)
+
+
+# ------------------------------------------------------------------ API: Check
+
+@app.get("/api/check/<int:cid>")
+def api_check(cid):
+    c = get_check(cid)
+    tpl = q1("SELECT * FROM template WHERE id=?", (c["template_id"],))
+    cmap = container_map(c["template_id"])
+    items = check_items(c)
+    for it in items:
+        it["top"] = top_of(cmap, it["container_id"])
+        it["pfad"] = path_of(cmap, it["container_id"])[1:]
+    used = {it["top"] for it in items}
+    tops = [{"id": k, "name": v["name"], "art": v["art"], "mobil": v["mobil"], "standort": v["standort"]}
+            for k, v in cmap.items() if v["parent_id"] is None and k in used]
+    return jsonify(check=c, template=tpl, tops=tops, items=items, typen=TYPEN, grenze=verfall_grenze().isoformat(),
+                   **state_of(cid))
+
+
+@app.get("/api/check/<int:cid>/state")
+def api_state(cid):
+    return jsonify(state_of(cid))
+
+
+@app.post("/api/check/<int:cid>/result")
+def api_result(cid):
+    c = get_check(cid)
+    d = request.get_json(force=True)
+    if c["status"] != "offen":
+        return jsonify(error="Der Check ist bereits abgeschlossen."), 409
+    status = d.get("status")
+    if status not in STATUS:
+        return jsonify(error="Unbekannter Status"), 400
+    item = q1("SELECT * FROM item WHERE id=? AND template_id=?", (d.get("item_id"), c["template_id"]))
+    if not item:
+        abort(404)
+    vd = (d.get("verfall_datum") or "").strip()
+    if vd:
+        try:
+            dt = datetime.date.fromisoformat(vd)
+        except ValueError:
+            return jsonify(error="Ungültiges Datum"), 400
+        if status == "ok" and dt <= verfall_grenze():
+            status = "abgelaufen"
+    ist = d.get("ist")
+    ist = int(ist) if str(ist or "").strip().lstrip("-").isdigit() else None
+    ex("INSERT INTO result(check_id,item_id,status,ist,verfall_datum,messwert,bemerkung,bearbeiter,updated_at)"
+       " VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(check_id,item_id) DO UPDATE SET status=excluded.status, ist=excluded.ist,"
+       " verfall_datum=excluded.verfall_datum, messwert=excluded.messwert, bemerkung=excluded.bemerkung,"
+       " bearbeiter=excluded.bearbeiter, updated_at=excluded.updated_at",
+       (cid, item["id"], status, ist, vd, (d.get("messwert") or "").strip(), (d.get("bemerkung") or "").strip(),
+        d.get("bearbeiter", ""), now()))
+    return jsonify(result=q1("SELECT * FROM result WHERE check_id=? AND item_id=?", (cid, item["id"])))
+
+
+@app.delete("/api/check/<int:cid>/result/<int:iid>")
+def api_result_delete(cid, iid):
+    if get_check(cid)["status"] == "offen":
+        ex("DELETE FROM result WHERE check_id=? AND item_id=?", (cid, iid))
+    return jsonify(ok=True)
+
+
+@app.post("/api/check/<int:cid>/claim")
+def api_claim(cid):
+    get_check(cid)
+    d = request.get_json(force=True)
+    if d.get("state") == "frei":
+        ex("DELETE FROM claim WHERE check_id=? AND container_id=?", (cid, d["container_id"]))
+    else:
+        ex("INSERT INTO claim(check_id,container_id,bearbeiter,state,updated_at) VALUES(?,?,?,?,?)"
+           " ON CONFLICT(check_id,container_id) DO UPDATE SET bearbeiter=excluded.bearbeiter, state=excluded.state,"
+           " updated_at=excluded.updated_at",
+           (cid, d["container_id"], d.get("bearbeiter", ""), d.get("state", "in_arbeit"), now()))
+    return jsonify(ok=True)
+
+
+@app.post("/api/check/<int:cid>/finish")
+def api_finish(cid):
+    get_check(cid)
+    d = request.get_json(force=True)
+    ex("UPDATE chk SET status='abgeschlossen', abgeschlossen_von=? WHERE id=?", (d.get("bearbeiter", ""), cid))
+    return jsonify(ok=True)
+
+
+@app.post("/api/check/<int:cid>/reopen")
+def api_reopen(cid):
+    get_check(cid)
+    ex("UPDATE chk SET status='offen' WHERE id=?", (cid,))
+    return jsonify(ok=True)
+
+
+# ------------------------------------------------------------------ API: Nachfüllen / Bestellung
+
+def mangel_lines(cid):
+    c = get_check(cid)
+    cmap = container_map(c["template_id"])
+    results = {r["item_id"]: r for r in q("SELECT * FROM result WHERE check_id=?", (cid,))}
+    refills = {r["item_id"]: r for r in q("SELECT * FROM refill WHERE check_id=?", (cid,))}
+    out = []
+    for it in check_items(c):
+        r = results.get(it["id"])
+        if not r:
+            continue
+        need = need_of(it, r)
+        if need <= 0:
+            continue
+        rf = refills.get(it["id"], {"menge": 0, "status": "offen", "bestellt": 0})
+        rest = max(0, need - rf["menge"]) if rf["status"] != "offen" else 0
+        out.append(dict(item_id=it["id"], name=it["name"], kategorie=it["kategorie"],
+                        liste=kat_liste().get(it["kategorie"], "Allgemein"),
+                        ort=" › ".join(path_of(cmap, it["container_id"])), mangel=r["status"], ist=r["ist"],
+                        verfall_datum=r["verfall_datum"], bemerkung=r["bemerkung"], need=need, menge=rf["menge"],
+                        refill_status=rf["status"], rest=rest, bestellt=rf["bestellt"]))
+    out.sort(key=lambda x: (x["liste"], x["ort"], x["name"]))
+    return out
+
+
+@app.get("/api/check/<int:cid>/mangel")
+def api_mangel(cid):
+    c = get_check(cid)
+    return jsonify(check=c, lines=mangel_lines(cid))
+
+
+@app.post("/api/check/<int:cid>/refill")
+def api_refill(cid):
+    get_check(cid)
+    d = request.get_json(force=True)
+    st = d.get("status")
+    if st not in ("offen", "aufgefuellt", "nicht_verfuegbar"):
+        return jsonify(error="Unbekannter Status"), 400
+    menge = int(d.get("menge") or 0) if st == "aufgefuellt" else 0
+    ex("INSERT INTO refill(check_id,item_id,menge,status,bearbeiter,updated_at) VALUES(?,?,?,?,?,?)"
+       " ON CONFLICT(check_id,item_id) DO UPDATE SET menge=excluded.menge, status=excluded.status,"
+       " bearbeiter=excluded.bearbeiter, updated_at=excluded.updated_at, bestellt=0",
+       (cid, d["item_id"], menge, st, d.get("bearbeiter", ""), now()))
+    return jsonify(ok=True)
+
+
+@app.get("/api/bestellung")
+def api_order():
+    lines = []
+    for c in q("SELECT id, kennzeichen, rufname, datum FROM chk WHERE status='abgeschlossen' ORDER BY id"):
+        for ln in mangel_lines(c["id"]):
+            if ln["rest"] > 0 and not ln["bestellt"]:
+                ln.update(check_id=c["id"], kennzeichen=c["kennzeichen"], rufname=c["rufname"], datum=c["datum"])
+                lines.append(ln)
+    agg = {}
+    for ln in lines:
+        a = agg.setdefault((ln["liste"], ln["name"]), dict(name=ln["name"], liste=ln["liste"], kategorie=ln["kategorie"],
+                                                         menge=0, fahrzeuge=[], keys=[]))
+        a["menge"] += ln["rest"]
+        a["fahrzeuge"].append("%s (%s)" % (ln["kennzeichen"], ln["rest"]))
+        a["keys"].append([ln["check_id"], ln["item_id"]])
+    art = {r["name"]: r for r in q("SELECT * FROM artikel")}
+    res = sorted(agg.values(), key=lambda x: (x["liste"], x["name"]))
+    for r in res:
+        r["bestellnr"] = art.get(r["name"], {}).get("bestellnr", "")
+    return jsonify(lines=res)
+
+
+@app.post("/api/bestellung/bestellt")
+def api_ordered():
+    d = request.get_json(force=True)
+    for cid, iid in d.get("keys", []):
+        ex("UPDATE refill SET bestellt=1 WHERE check_id=? AND item_id=?", (cid, iid))
+    return jsonify(ok=True)
+
+
+# ------------------------------------------------------------------ API: Admin
+
+@app.get("/api/admin")
+def api_admin():
+    tpl = q("SELECT * FROM template")
+    out = []
+    for t in tpl:
+        cmap = container_map(t["id"])
+        items = q("SELECT i.*, a.name, a.kategorie, a.bestellnr, a.lieferant FROM item i JOIN artikel a ON a.id=i.artikel_id "
+                  "WHERE i.template_id=? AND i.aktiv=1 ORDER BY i.sort", (t["id"],))
+        conts = [dict(c, pfad=" › ".join(path_of(cmap, c["id"]))) for c in cmap.values()]
+        out.append(dict(template=t, containers=conts, items=items))
+    return jsonify(templates=out, wachen=q("SELECT * FROM wache ORDER BY name"),
+                   rufnamen=q("SELECT r.*, (SELECT COUNT(*) FROM chk c WHERE c.rufname=r.name) AS n_checks FROM rufname r ORDER BY r.name"),
+                   kennzeichen=q("SELECT k.*, (SELECT COUNT(*) FROM chk c WHERE c.kennzeichen=k.kz) AS n_checks FROM kennzeichen k ORDER BY k.bauart, k.ersatz, k.kz"),
+                   typen=TYPEN, bauart_name=BAUART_NAME,
+                   kategorien=q("SELECT k.*, (SELECT COUNT(*) FROM artikel a WHERE a.kategorie=k.name) AS n FROM kategorie k ORDER BY k.id"),
+                   verfall_vorlauf=int(get_setting("verfall_vorlauf", "1")))
+
+
+@app.post("/api/admin/wache")
+def api_wache_add():
+    n = (request.get_json(force=True).get("name") or "").strip()
+    if n:
+        db().execute("INSERT OR IGNORE INTO wache(name) VALUES(?)", (n,))
+        db().commit()
+    return jsonify(ok=True)
+
+
+@app.delete("/api/admin/wache/<int:wid>")
+def api_wache_del(wid):
+    if q1("SELECT 1 AS x FROM chk WHERE wache_id=?", (wid,)):
+        return jsonify(error="Die Wache wird in vorhandenen Checks verwendet und kann nicht gelöscht werden."), 409
+    ex("DELETE FROM wache WHERE id=?", (wid,))
+    return jsonify(ok=True)
+
+
+@app.post("/api/admin/rufname")
+def api_rn_add():
+    d = request.get_json(force=True)
+    return jsonify(id=ex("INSERT INTO rufname(name,typ,wache_id) VALUES(?,?,?)",
+                         ((d.get("name") or "").strip(), d.get("typ") or "ktw", d.get("wache_id") or None)))
+
+
+@app.patch("/api/admin/rufname/<int:rid>")
+def api_rn_patch(rid):
+    d = request.get_json(force=True)
+    for k in ("name", "typ", "wache_id", "regel_kz_id", "aktiv"):
+        if k in d:
+            v = d[k]
+            v = (v or "").strip() if k == "name" else (1 if v else 0) if k == "aktiv" else (v or None)
+            ex("UPDATE rufname SET %s=? WHERE id=?" % k, (v, rid))
+    return jsonify(ok=True)
+
+
+@app.delete("/api/admin/rufname/<int:rid>")
+def api_rn_del(rid):
+    ex("DELETE FROM rufname WHERE id=?", (rid,))
+    return jsonify(ok=True)
+
+
+@app.post("/api/admin/kennzeichen")
+def api_kz_add():
+    d = request.get_json(force=True)
+    return jsonify(id=ex("INSERT INTO kennzeichen(kz,bauart,ersatz) VALUES(?,?,?)",
+                         ((d.get("kz") or "").strip().upper(), d.get("bauart") or "ktw", 1 if d.get("ersatz") else 0)))
+
+
+@app.patch("/api/admin/kennzeichen/<int:kid>")
+def api_kz_patch(kid):
+    d = request.get_json(force=True)
+    for k in ("kz", "bauart", "ersatz", "aktiv"):
+        if k in d:
+            v = d[k]
+            v = (v or "").strip().upper() if k == "kz" else (1 if v else 0) if k in ("aktiv", "ersatz") else v
+            ex("UPDATE kennzeichen SET %s=? WHERE id=?" % k, (v, kid))
+    return jsonify(ok=True)
+
+
+@app.delete("/api/admin/kennzeichen/<int:kid>")
+def api_kz_del(kid):
+    ex("DELETE FROM kennzeichen WHERE id=?", (kid,))
+    ex("UPDATE rufname SET regel_kz_id=NULL WHERE regel_kz_id=?", (kid,))
+    return jsonify(ok=True)
+
+
+@app.post("/api/admin/kategorie")
+def api_kat_add():
+    n = (request.get_json(force=True).get("name") or "").strip()
+    if not n:
+        return jsonify(error="Bitte einen Namen angeben."), 400
+    if q1("SELECT 1 AS x FROM kategorie WHERE lower(name)=lower(?)", (n,)):
+        return jsonify(error="Diese Kategorie gibt es bereits."), 409
+    return jsonify(id=ex("INSERT INTO kategorie(name,liste) VALUES(?,'Allgemein')", (n,)))
+
+
+@app.patch("/api/admin/kategorie/<int:kid>")
+def api_kat_patch(kid):
+    d = request.get_json(force=True)
+    k = q1("SELECT * FROM kategorie WHERE id=?", (kid,))
+    if not k:
+        abort(404)
+    if d.get("liste") in ("Allgemein", "Medikamente"):
+        ex("UPDATE kategorie SET liste=? WHERE id=?", (d["liste"], kid))
+    n = (d.get("name") or "").strip()
+    if n and n != k["name"]:
+        if q1("SELECT 1 AS x FROM kategorie WHERE lower(name)=lower(?) AND id<>?", (n, kid)):
+            return jsonify(error="Diese Kategorie gibt es bereits."), 409
+        ex("UPDATE kategorie SET name=? WHERE id=?", (n, kid))
+        ex("UPDATE artikel SET kategorie=? WHERE kategorie=?", (n, k["name"]))
+    return jsonify(ok=True)
+
+
+@app.delete("/api/admin/kategorie/<int:kid>")
+def api_kat_del(kid):
+    k = q1("SELECT * FROM kategorie WHERE id=?", (kid,))
+    if not k:
+        abort(404)
+    if q1("SELECT 1 AS x FROM artikel WHERE kategorie=?", (k["name"],)):
+        return jsonify(error="Die Kategorie wird noch von Artikeln verwendet. Bitte zuerst die Artikel einer anderen Kategorie zuordnen."), 409
+    ex("DELETE FROM kategorie WHERE id=?", (kid,))
+    return jsonify(ok=True)
+
+
+@app.post("/api/admin/setting")
+def api_setting():
+    d = request.get_json(force=True)
+    if d.get("key") == "verfall_vorlauf":
+        ex("INSERT INTO setting(key,value) VALUES('verfall_vorlauf',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+           (str(max(0, min(6, int(d.get("value", 1))))),))
+    return jsonify(ok=True)
+
+
+@app.patch("/api/admin/template/<int:tid>")
+def api_tpl(tid):
+    d = request.get_json(force=True)
+    for k in ("name", "version", "freigabe_von", "freigabe_datum", "hinweis"):
+        if k in d:
+            ex("UPDATE template SET %s=? WHERE id=?" % k, (d[k], tid))
+    return jsonify(ok=True)
+
+
+@app.patch("/api/admin/container/<int:cid>")
+def api_container(cid):
+    d = request.get_json(force=True)
+    for k in ("name", "art", "mobil", "standort"):
+        if k in d:
+            ex("UPDATE container SET %s=? WHERE id=?" % k, (d[k], cid))
+    return jsonify(ok=True)
+
+
+def find_artikel(name, kategorie=None):
+    r = q1("SELECT id FROM artikel WHERE name=?", (name,))
+    if r:
+        return r["id"]
+    return ex("INSERT INTO artikel(name, kategorie) VALUES(?,?)", (name, kategorie or "Allgemein"))
+
+
+@app.patch("/api/admin/item/<int:iid>")
+def api_item(iid):
+    d = request.get_json(force=True)
+    it = q1("SELECT * FROM item WHERE id=?", (iid,))
+    if not it:
+        abort(404)
+    if d.get("name"):
+        ex("UPDATE item SET artikel_id=? WHERE id=?", (find_artikel(d["name"].strip()), iid))
+    if "kategorie" in d:
+        aid = q1("SELECT artikel_id FROM item WHERE id=?", (iid,))["artikel_id"]
+        if not q1("SELECT 1 AS x FROM kategorie WHERE name=?", (d["kategorie"],)):
+            return jsonify(error="Unbekannte Kategorie."), 400
+        ex("UPDATE artikel SET kategorie=? WHERE id=?", (d["kategorie"], aid))
+    if "bestellnr" in d or "lieferant" in d:
+        aid = q1("SELECT artikel_id FROM item WHERE id=?", (iid,))["artikel_id"]
+        for k in ("bestellnr", "lieferant"):
+            if k in d:
+                ex("UPDATE artikel SET %s=? WHERE id=?" % k, (d[k], aid))
+    for k in ("soll", "soll_art", "pruefart", "verfall", "gueltig", "optional", "hinweis", "container_id"):
+        if k in d:
+            v = d[k]
+            if k == "soll":
+                v = int(v) if str(v).strip().isdigit() else None
+            ex("UPDATE item SET %s=? WHERE id=?" % k, (v, iid))
+    return jsonify(ok=True)
+
+
+@app.post("/api/admin/item")
+def api_item_add():
+    d = request.get_json(force=True)
+    name = (d.get("name") or "").strip()
+    if not name or not d.get("container_id"):
+        return jsonify(error="Artikel und Behältnis sind Pflicht."), 400
+    tid = q1("SELECT template_id FROM container WHERE id=?", (d["container_id"],))["template_id"]
+    srt = (q1("SELECT MAX(sort) AS m FROM item WHERE template_id=?", (tid,))["m"] or 0) + 1
+    iid = ex("INSERT INTO item(template_id,container_id,artikel_id,soll,soll_art,pruefart,verfall,gueltig,sort)"
+             " VALUES(?,?,?,?,?,?,?,?,?)",
+             (tid, d["container_id"], find_artikel(name, d.get("kategorie")),
+              int(d["soll"]) if str(d.get("soll", "")).isdigit() else None, "genau", "Menge", 0, "alle", srt))
+    return jsonify(id=iid)
+
+
+@app.delete("/api/admin/item/<int:iid>")
+def api_item_del(iid):
+    ex("UPDATE item SET aktiv=0 WHERE id=?", (iid,))
+    return jsonify(ok=True)
+
+
+@app.patch("/api/admin/artikel/<int:aid>")
+def api_artikel(aid):
+    d = request.get_json(force=True)
+    if not q1("SELECT 1 AS x FROM artikel WHERE id=?", (aid,)):
+        abort(404)
+    if "name" in d:
+        n = (d["name"] or "").strip()
+        if not n:
+            return jsonify(error="Der Name darf nicht leer sein."), 400
+        other = q1("SELECT id FROM artikel WHERE name=? AND id<>?", (n, aid))
+        if other:
+            return jsonify(error="Einen Artikel mit diesem Namen gibt es schon. Nutze „Zusammenführen“.", conflict=other["id"]), 409
+        ex("UPDATE artikel SET name=? WHERE id=?", (n, aid))
+    for k in ("kategorie", "bestellnr", "lieferant"):
+        if k in d:
+            ex("UPDATE artikel SET %s=? WHERE id=?" % k, (d[k], aid))
+    return jsonify(ok=True)
+
+
+@app.post("/api/admin/artikel/<int:aid>/merge")
+def api_artikel_merge(aid):
+    into = request.get_json(force=True).get("into")
+    if not into or int(into) == aid or not q1("SELECT 1 AS x FROM artikel WHERE id=?", (into,)):
+        return jsonify(error="Zielartikel ungültig."), 400
+    ex("UPDATE item SET artikel_id=? WHERE artikel_id=?", (into, aid))
+    ex("DELETE FROM artikel WHERE id=?", (aid,))
+    return jsonify(ok=True)
+
+
+@app.delete("/api/admin/artikel/<int:aid>")
+def api_artikel_del(aid):
+    ex("UPDATE item SET aktiv=0 WHERE artikel_id=?", (aid,))
+    return jsonify(ok=True)
+
+
+
+init_db()
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=8080, debug=False)

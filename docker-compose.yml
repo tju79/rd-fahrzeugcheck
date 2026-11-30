@@ -1,0 +1,9 @@
+services:
+  fahrzeugcheck:
+    build: .
+    container_name: fahrzeugcheck
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./data:/data
