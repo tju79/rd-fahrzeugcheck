@@ -1,0 +1,10 @@
+# Für Dockhand / Compose: Image kommt aus der GitHub Container Registry
+services:
+  fahrzeugcheck:
+    image: ghcr.io/tju79/rd-fahrzeugcheck:latest
+    container_name: fahrzeugcheck
+    restart: unless-stopped
+    ports:
+      - "8086:8080"
+    volumes:
+      - /opt/stacks/stacks/Proxmox/rd-fahrzeugcheck/data:/data
