@@ -41,7 +41,7 @@ ADMIN_PAGE = HEAD.replace("</head>", EXTRA_CSS + "</head>") + """
 <div id="app" class="muted">Lade …</div>
 {% raw %}<script>
 """ + COMMON_JS + """
-const TL={ktw:'KTW',nktw:'NKTW',rtw:'RTW',nef:'NEF'};
+let TL={};
 const ARTEN=['Bereich','Schrank','Fach','Staufach','Tasche','Rucksack','Mappe','Modultasche'];
 const PRUEF=['Menge','Vorhanden','Funktion','Datum','Messwert','Gerätecheck'];
 let KATS=[];
@@ -50,6 +50,7 @@ const tabs=[['artikel','Artikel'],['behaelter','Behältnisse'],['fahrzeuge','Ruf
 
 async function load(){A=await api('/api/admin');if(ME.rolle==='admin')A.users=await api('/api/admin/benutzer');derive();render();showWho();}
 function derive(){
+  TL=A.typen_kurz;
   KATS=A.kategorien.map(k=>k.name);A.kl={};A.kategorien.forEach(k=>A.kl[k.name]=k.liste);
   A.cmap={};A.tpl={};A.types=[];
   for(const t of A.templates){A.tpl[t.template.id]=t.template;for(const ty of t.template.typen.split(','))if(!A.types.includes(ty))A.types.push(ty);
@@ -151,58 +152,83 @@ function vListe(){
    <div><label>Freigabedatum</label><input type="date" value="${esc(tp.freigabe_datum)}" onchange="tpl(${tp.id},'freigabe_datum',this.value)"></div></div>
    <p class="muted">${esc(tp.hinweis)} Neue Checks speichern die Version, mit der sie gestartet wurden. ${t.items.length} Positionen, ${t.containers.length} Behältnisse.</p></div>`;}).join('');
 }
+let fzMode='regel';
+const BA={ktw:'ktw',nktw:'ktw',rtw:'rtw',nef:'nef'};
 function vFz(){
-  const ty=Object.entries(A.typen),w=A.wachen,bn=Object.entries(A.bauart_name);
-  const kzOpt=(r)=>{const b=({ktw:'ktw',nktw:'ktw',rtw:'rtw',nef:'nef'})[r.typ];return '<option value="">– keins –</option>'+A.kennzeichen.filter(k=>k.bauart===b&&!k.ersatz).map(k=>`<option value="${k.id}" ${k.id===r.regel_kz_id?'selected':''}>${esc(k.kz)}</option>`).join('');};
-  const rrow=r=>`<div class="place"><div class="g">
-   <div class="f2"><label>Rufname</label><input value="${esc(r.name)}" onchange="rnP(${r.id},{name:this.value})"></div>
-   <div><label>Typ</label><select onchange="rnP(${r.id},{typ:this.value,regel_kz_id:''})">${ty.map(([k,v])=>`<option value="${k}" ${k===r.typ?'selected':''}>${esc(v.split(' ').pop().replace(/[()]/g,''))}</option>`).join('')}</select></div>
-   <div><label>Rettungswache</label><select onchange="rnP(${r.id},{wache_id:this.value})"><option value="">–</option>${w.map(x=>`<option value="${x.id}" ${x.id===r.wache_id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></div>
-   <div><label>Regel-Kennzeichen</label><select onchange="rnP(${r.id},{regel_kz_id:this.value})">${kzOpt(r)}</select></div>
-   <div class="ck"><label><input type="checkbox" ${r.aktiv?'checked':''} onchange="rnP(${r.id},{aktiv:this.checked})">Aktiv</label><button class="small" onclick="rnDel(${r.id})">✕</button></div></div>
-   ${r.n_checks?`<div class="hint" style="margin-top:6px">${r.n_checks} Check(s) vorhanden – bleiben unverändert.</div>`:''}</div>`;
-  const krow=k=>`<div class="place"><div class="g">
-   <div class="f2"><label>Kennzeichen</label><input value="${esc(k.kz)}" onchange="kzP(${k.id},{kz:this.value})"></div>
-   <div><label>Bauart</label><select onchange="kzP(${k.id},{bauart:this.value})">${bn.map(([b,n])=>`<option value="${b}" ${b===k.bauart?'selected':''}>${n}</option>`).join('')}</select></div>
-   <div class="ck"><label><input type="checkbox" ${k.ersatz?'checked':''} onchange="kzP(${k.id},{ersatz:this.checked})">Ersatzfahrzeug</label><label><input type="checkbox" ${k.aktiv?'checked':''} onchange="kzP(${k.id},{aktiv:this.checked})">Aktiv</label><button class="small" onclick="kzDel(${k.id})">✕</button></div></div>
-   ${k.n_checks?`<div class="hint" style="margin-top:6px">${k.n_checks} Check(s) vorhanden – bleiben unverändert.</div>`:''}</div>`;
-  return `<div class="card"><h2 style="margin-top:0">Neues Fahrzeug anlegen</h2>
-   <p class="muted">Eine Maske für Rufname, Kennzeichen und Wache. Das Kennzeichen wird als Regelfahrzeug dem Rufname zugeordnet. Ersatzfahrzeuge legen Sie unten bei „Kennzeichen“ an.</p>
+  const ty=Object.keys(A.typen),w=A.wachen,bn=Object.entries(A.bauart_name);
+  const kzById={};A.kennzeichen.forEach(k=>kzById[k.id]=k);
+  const used=new Set(A.rufnamen.map(r=>r.regel_kz_id).filter(Boolean));
+  const tOpt=(sel)=>ty.map(k=>`<option value="${k}" ${k===sel?'selected':''}>${esc(A.typen_kurz[k])}</option>`).join('');
+  const wOpt=(sel)=>'<option value="">– wählen –</option>'+w.map(x=>`<option value="${x.id}" ${x.id===sel?'selected':''}>${esc(x.name)}</option>`).join('');
+  const mask=`<div class="card"><h2 style="margin-top:0">Neues Fahrzeug anlegen</h2>
+   <div class="bar" style="margin-top:0"><label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--ink)"><input type="radio" name="fm" style="width:20px;min-height:0" ${fzMode==='regel'?'checked':''} onchange="fzMode='regel';render()">Regelfahrzeug</label>
+    <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--ink)"><input type="radio" name="fm" style="width:20px;min-height:0" ${fzMode==='ersatz'?'checked':''} onchange="fzMode='ersatz';render()">Ersatzfahrzeug</label></div>
+   <p class="muted">${fzMode==='regel'?'Regelfahrzeug: fester Rufname mit Kennzeichen und Rettungswache.':'Ersatzfahrzeug: nur Kennzeichen je Bauart. Es steht beim Check als Alternative zum Regel-Kennzeichen zur Auswahl.'}</p>
    <div class="place"><div class="g">
-    <div><label>Fahrzeugtyp</label><select id="nf_typ">${ty.map(([k,v])=>`<option value="${k}">${esc(v.split(' ').pop().replace(/[()]/g,''))}</option>`).join('')}</select></div>
+   ${fzMode==='regel'?`<div><label>Fahrzeugtyp</label><select id="nf_typ">${tOpt('ktw')}</select></div>
     <div><label>Rufname</label><input id="nf_rn" placeholder="z. B. 5-83-1" autocomplete="off"></div>
     <div><label>Kennzeichen</label><input id="nf_kz" placeholder="z. B. HG-RK 3002" autocomplete="off"></div>
-    <div><label>Rettungswache</label><select id="nf_w"><option value="">– wählen –</option>${w.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></div>
-    <div class="ck"><button class="pri" onclick="nfSave()">Fahrzeug speichern</button></div></div></div></div>
-   <div class="split" style="grid-template-columns:1fr 1fr">
-   <div class="card"><h2 style="margin-top:0">Rufnamen</h2><p class="muted">Pro Rufname: Typ, Wache und das Kennzeichen des Regelfahrzeugs. Beim Check wird dieses Kennzeichen vorausgewählt und kann durch ein Ersatzfahrzeug getauscht werden.</p>
-    ${A.rufnamen.length?A.rufnamen.map(rrow).join(''):'<div class="empty">Noch keine Rufnamen.</div>'}<p><button class="pri" onclick="rnAdd()">+ Rufname</button></p></div>
-   <div class="card"><h2 style="margin-top:0">Kennzeichen</h2><p class="muted">Regelfahrzeuge und Ersatzfahrzeuge je Bauart. KTW und NKTW teilen sich einen Pool.</p>
-    ${A.kennzeichen.length?A.kennzeichen.map(krow).join(''):'<div class="empty">Noch keine Kennzeichen.</div>'}
-    <p>${bn.map(([b,n])=>`<button onclick="kzAdd('${b}',0)">+ ${n}</button> <button onclick="kzAdd('${b}',1)">+ ${n} Ersatz</button> `).join('<br>')}</p></div></div>`;
+    <div><label>Rettungswache</label><select id="nf_w">${wOpt(null)}</select></div>`
+   :`<div><label>Bauart</label><select id="nf_b">${bn.map(([b,n])=>`<option value="${b}">${esc(n)}</option>`).join('')}</select></div>
+    <div class="f2"><label>Kennzeichen</label><input id="nf_kz" placeholder="z. B. HG-RK 999" autocomplete="off"></div>`}
+   <div class="ck"><button class="pri" onclick="nfSave()">Fahrzeug speichern</button></div></div></div></div>`;
+  const regel=A.rufnamen.map(r=>{const k=kzById[r.regel_kz_id];return `<div class="place"><div class="g">
+   <div><label>Rufname</label><input value="${esc(r.name)}" onchange="rnP(${r.id},{name:this.value})"></div>
+   <div><label>Typ</label><select onchange="rnTyp(${r.id},this.value)">${tOpt(r.typ)}</select></div>
+   <div><label>Kennzeichen</label><input value="${esc(k?k.kz:'')}" onchange="rnKz(${r.id},this.value)"></div>
+   <div><label>Rettungswache</label><select onchange="rnP(${r.id},{wache_id:this.value})">${wOpt(r.wache_id)}</select></div>
+   <div class="ck"><label><input type="checkbox" ${r.aktiv?'checked':''} onchange="rnP(${r.id},{aktiv:this.checked})">Aktiv</label><button class="small" onclick="rnDel(${r.id})">✕</button></div></div>
+   ${r.n_checks?`<div class="hint" style="margin-top:6px">${r.n_checks} Check(s) vorhanden – bleiben unverändert.</div>`:''}</div>`;}).join('')||'<div class="empty">Noch keine Regelfahrzeuge.</div>';
+  const krow=k=>`<div class="place"><div class="g">
+   <div class="f2"><label>Kennzeichen</label><input value="${esc(k.kz)}" onchange="kzP(${k.id},{kz:this.value})"></div>
+   <div><label>Bauart</label><select onchange="kzP(${k.id},{bauart:this.value})">${bn.map(([b,n])=>`<option value="${b}" ${b===k.bauart?'selected':''}>${esc(n)}</option>`).join('')}</select></div>
+   <div class="ck"><label><input type="checkbox" ${k.aktiv?'checked':''} onchange="kzP(${k.id},{aktiv:this.checked})">Aktiv</label><button class="small" onclick="kzDel(${k.id})">✕</button></div></div>
+   ${k.n_checks?`<div class="hint" style="margin-top:6px">${k.n_checks} Check(s) vorhanden – bleiben unverändert.</div>`:''}</div>`;
+  const ersatz=bn.map(([b,n])=>{const l=A.kennzeichen.filter(k=>k.bauart===b&&k.ersatz);return l.length?`<h3>${esc(n)}</h3>${l.map(krow).join('')}`:'';}).join('')||'<div class="empty">Noch keine Ersatzfahrzeuge.</div>';
+  const orphan=A.kennzeichen.filter(k=>!k.ersatz&&!used.has(k.id));
+  return mask+`<div class="split" style="grid-template-columns:1fr 1fr">
+   <div class="card"><h2 style="margin-top:0">Regelfahrzeuge</h2>${regel}</div>
+   <div class="card"><h2 style="margin-top:0">Ersatzfahrzeuge</h2>${ersatz}
+   ${orphan.length?`<h3>Kennzeichen ohne Rufname</h3><p class="muted">Diese Kennzeichen gehören zu keinem Regelfahrzeug. Als Ersatzfahrzeug markieren oder löschen.</p>${orphan.map(k=>krow(k).replace('onchange="kzP('+k.id+',{aktiv:this.checked})">Aktiv</label>','onchange="kzP('+k.id+',{aktiv:this.checked})">Aktiv</label><label><input type="checkbox" onchange="kzP('+k.id+',{ersatz:this.checked})">Ersatz</label>')).join('')}`:''}</div></div>`;
 }
 async function nfSave(){
-  const typ=$('#nf_typ').value,rn=$('#nf_rn').value.trim(),kz=$('#nf_kz').value.trim().toUpperCase(),w=$('#nf_w').value;
-  if(!rn||!kz||!w)return alert('Bitte Rufname, Kennzeichen und Rettungswache angeben.');
-  if(A.rufnamen.some(r=>r.name.toLowerCase()===rn.toLowerCase()))return alert('Dieser Rufname existiert bereits.');
-  const b=({ktw:'ktw',nktw:'ktw',rtw:'rtw',nef:'nef'})[typ];
+  const kz=$('#nf_kz').value.trim().toUpperCase();
+  if(!kz)return alert('Bitte ein Kennzeichen angeben.');
   try{
-    let k=A.kennzeichen.find(k=>k.kz===kz);
-    if(k&&k.bauart!==b)return alert('Das Kennzeichen ist bereits einer anderen Bauart zugeordnet.');
-    const kid=k?k.id:(await api('/api/admin/kennzeichen',{kz,bauart:b,ersatz:0})).id;
-    const r=await api('/api/admin/rufname',{name:rn,typ,wache_id:w});
-    await api('/api/admin/rufname/'+r.id,{regel_kz_id:kid},'PATCH');
+    if(fzMode==='ersatz'){
+      const b=$('#nf_b').value;
+      if(A.kennzeichen.some(k=>k.kz===kz))return alert('Dieses Kennzeichen existiert bereits.');
+      await api('/api/admin/kennzeichen',{kz,bauart:b,ersatz:1});
+    }else{
+      const typ=$('#nf_typ').value,rn=$('#nf_rn').value.trim(),w=$('#nf_w').value,b=BA[typ];
+      if(!rn||!w)return alert('Bitte Rufname, Kennzeichen und Rettungswache angeben.');
+      if(A.rufnamen.some(r=>r.name.toLowerCase()===rn.toLowerCase()))return alert('Dieser Rufname existiert bereits.');
+      let k=A.kennzeichen.find(k=>k.kz===kz);
+      if(k&&k.bauart!==b)return alert('Das Kennzeichen ist bereits einer anderen Bauart zugeordnet.');
+      const kid=k?k.id:(await api('/api/admin/kennzeichen',{kz,bauart:b,ersatz:0})).id;
+      const r=await api('/api/admin/rufname',{name:rn,typ,wache_id:w});
+      await api('/api/admin/rufname/'+r.id,{regel_kz_id:kid},'PATCH');
+    }
     toast('Fahrzeug gespeichert');await reload();
   }catch(e){alert(e.message);await reload();}
 }
+async function rnTyp(id,typ){
+  try{const r=A.rufnamen.find(r=>r.id===id);await api('/api/admin/rufname/'+id,{typ},'PATCH');
+    if(r.regel_kz_id)await api('/api/admin/kennzeichen/'+r.regel_kz_id,{bauart:BA[typ]},'PATCH');ok();}catch(e){alert(e.message);}await reload();}
+async function rnKz(id,v){
+  v=v.trim().toUpperCase();const r=A.rufnamen.find(r=>r.id===id);
+  try{if(!v)return await reload();
+    if(r.regel_kz_id)await api('/api/admin/kennzeichen/'+r.regel_kz_id,{kz:v},'PATCH');
+    else{const k=await api('/api/admin/kennzeichen',{kz:v,bauart:BA[r.typ],ersatz:0});await api('/api/admin/rufname/'+id,{regel_kz_id:k.id},'PATCH');}
+    ok();}catch(e){alert(e.message);}await reload();}
+async function rnDel(id){const r=A.rufnamen.find(r=>r.id===id);
+  if(!confirm('Regelfahrzeug „'+r.name+'“ löschen? Bereits erfasste Checks bleiben erhalten.'))return;
+  try{await api('/api/admin/rufname/'+id,undefined,'DELETE');if(r.regel_kz_id)await api('/api/admin/kennzeichen/'+r.regel_kz_id,undefined,'DELETE');ok();}catch(e){alert(e.message);}await reload();}
 const katP=(id,p)=>wrap(api('/api/admin/kategorie/'+id,p,'PATCH'));
 const katAdd=()=>wrap(api('/api/admin/kategorie',{name:$('#nk').value}));
 function katDel(id){if(confirm('Kategorie löschen?'))wrap(api('/api/admin/kategorie/'+id,undefined,'DELETE'));}
 const rnP=(id,p)=>wrap(api('/api/admin/rufname/'+id,p,'PATCH'));
 const kzP=(id,p)=>wrap(api('/api/admin/kennzeichen/'+id,p,'PATCH'));
-const rnAdd=()=>wrap(api('/api/admin/rufname',{typ:'ktw'}));
-const kzAdd=(b,e)=>wrap(api('/api/admin/kennzeichen',{bauart:b,ersatz:e}));
-function rnDel(id){if(confirm('Rufname löschen? Bereits erfasste Checks bleiben erhalten.'))wrap(api('/api/admin/rufname/'+id,undefined,'DELETE'));}
 function kzDel(id){if(confirm('Kennzeichen löschen? Bereits erfasste Checks bleiben erhalten.'))wrap(api('/api/admin/kennzeichen/'+id,undefined,'DELETE'));}
 function vUsers(){
   const U=A.users,R=Object.entries(U.rollen);
@@ -226,7 +252,12 @@ function uPw(id){const p=prompt('Neues Passwort (mind. 8 Zeichen):');if(p)uP(id,
 function uDel(id){if(confirm('Benutzer löschen? Bereits erfasste Checks bleiben unverändert.'))wrap(api('/api/admin/benutzer/'+id,undefined,'DELETE'));}
 function uAdd(){wrap(api('/api/admin/benutzer',{name:$('#nu_n').value,username:$('#nu_u').value,pw:$('#nu_p').value,rolle:$('#nu_r').value}));}
 function vAllg(){
-  return `<div class="card"><h2 style="margin-top:0">Rettungswachen (Dropdown beim Check)</h2><div>${A.wachen.map(w=>`<span class="badge b-ok" style="font-size:15px;margin:3px">${esc(w.name)} <a href="#" onclick="delW(${w.id});return false">✕</a></span>`).join('')}</div>
+  return `<div class="card"><h2 style="margin-top:0">Fahrzeugtypen</h2><p class="muted">Bezeichnung und Kürzel, wie sie überall in der Anwendung angezeigt werden. Bereits erfasste Checks zeigen automatisch die neue Schreibweise.</p>
+   ${Object.keys(A.typen).map(k=>`<div class="place"><div class="g"><div class="f2"><label>Bezeichnung</label><input value="${esc(A.typen_name[k])}" onchange="typP('${k}',{name:this.value,kurz:A.typen_kurz['${k}']})"></div>
+    <div><label>Kürzel</label><input value="${esc(A.typen_kurz[k])}" onchange="typP('${k}',{name:A.typen_name['${k}'],kurz:this.value})"></div></div></div>`).join('')}</div>
+   <div class="card"><h2 style="margin-top:0">Rettungswachen (Dropdown beim Check)</h2>
+   ${A.wachen.map(w=>`<div class="place"><div class="g"><div class="f2"><label>Name</label><input value="${esc(w.name)}" onchange="wP(${w.id},{name:this.value})"></div>
+    <div class="ck"><button class="small" onclick="delW(${w.id})">✕ löschen</button></div></div></div>`).join('')}
    <p><input id="nw" placeholder="Neue Wache" style="max-width:300px;display:inline-block"> <button onclick="addW()">Hinzufügen</button></p></div>
    <div class="card"><h2 style="margin-top:0">Artikel-Kategorien</h2><p class="muted">Die Kategorie bestimmt, auf welcher Nachfüllliste ein Artikel erscheint: <b>Allgemein</b> = Materiallager, <b>Medikamente</b> = Medikamententresor. Eine Umbenennung gilt für alle Artikel der Kategorie.</p>
    ${A.kategorien.map(k=>`<div class="place"><div class="g"><div class="f2"><label>Name</label><input value="${esc(k.name)}" onchange="katP(${k.id},{name:this.value})"></div>
@@ -251,6 +282,8 @@ async function merge(id){const to=$('#mrg').value;if(!to)return alert('Bitte Zie
   if(confirm('„'+a.name+'“ mit „'+b.name+'“ zusammenführen? Alle Orte von „'+a.name+'“ gehören dann zu „'+b.name+'“.')){selA=+to;wrap(api('/api/admin/artikel/'+id+'/merge',{into:to}));}}
 function addPlace(aid){const a=A.arts[aid];wrap(api('/api/admin/item',{container_id:$('#addc').value,name:a.name,soll:$('#adds').value}));}
 function addToC(cid){const n=$('#nn').value.trim();if(!n)return;wrap(api('/api/admin/item',{container_id:cid,name:n,soll:$('#ns').value}));}
+const wP=(id,p)=>wrap(api('/api/admin/wache/'+id,p,'PATCH'));
+const typP=(k,p)=>wrap(api('/api/admin/fahrzeugtyp/'+k,p,'PATCH'));
 async function addW(){await api('/api/admin/wache',{name:$('#nw').value});reload();}
 async function delW(id){try{await api('/api/admin/wache/'+id,undefined,'DELETE');reload();}catch(e){alert(e.message);}}
 load();

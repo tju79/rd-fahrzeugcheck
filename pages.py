@@ -104,7 +104,7 @@ async function init(){
   $('#wache').innerHTML='<option value="">– bitte wählen –</option>'+s.wachen.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('');
   $('#typ').onchange=fillFz;fillFz();
   $('#name').value=ME.name;$('#name').readOnly=true;
-  $('#list').innerHTML=s.checks.length?'<table><tr><th>Datum</th><th>Fahrzeug</th><th>Wache</th><th>Typ</th><th>Status</th><th></th></tr>'+s.checks.map(c=>`<tr><td>${esc(c.datum)}</td><td>${esc(c.rufname)} · ${esc(c.kennzeichen)}</td><td>${esc(c.wache)}</td><td>${esc((s.typen[c.typ]||c.typ).split(' ')[0])}</td><td><span class="badge ${c.status==='offen'?'b-warn':'b-ok'}">${c.status}</span></td><td><a href="/check/${c.id}">${c.status==='offen'?'weiter':'ansehen'}</a> · <a href="/check/${c.id}/nachfuellen">Nachfüllen</a></td></tr>`).join('')+'</table>':'Noch keine Checks.';
+  $('#list').innerHTML=s.checks.length?'<table><tr><th>Datum</th><th>Fahrzeug</th><th>Wache</th><th>Typ</th><th>Status</th><th></th></tr>'+s.checks.map(c=>`<tr><td>${esc(c.datum)}</td><td>${esc(c.rufname)} · ${esc(c.kennzeichen)}</td><td>${esc(c.wache)}</td><td>${esc((s.typen_kurz[c.typ]||c.typ))}</td><td><span class="badge ${c.status==='offen'?'b-warn':'b-ok'}">${c.status}</span></td><td><a href="/check/${c.id}">${c.status==='offen'?'weiter':'ansehen'}</a> · <a href="/check/${c.id}/nachfuellen">Nachfüllen</a></td></tr>`).join('')+'</table>':'Noch keine Checks.';
   showWho();
 }
 async function start(){

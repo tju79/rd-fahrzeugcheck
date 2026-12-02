@@ -13,9 +13,8 @@ DB_PATH = os.environ.get("DB_PATH", "/data/check.db")
 app = Flask(__name__)
 
 BAUART = {"ktw": "ktw", "nktw": "ktw", "rtw": "rtw", "nef": "nef"}  # KTW und NKTW teilen sich den Kennzeichen-Pool
-BAUART_NAME = {"ktw": "KTW / NKTW", "rtw": "RTW", "nef": "NEF"}
-TYPEN = {"ktw": "Krankenwagen (KTW)", "nktw": "Notfallkrankenwagen (NKTW)",
-         "rtw": "Rettungswagen (RTW)", "nef": "Notarzteinsatzfahrzeug (NEF)"}
+TYP_DEFAULT = {"ktw": ("Krankenwagen", "KTW"), "nktw": ("Notfallkrankenwagen", "NKTW"),
+               "rtw": ("Rettungswagen", "RTW"), "nef": ("Notarzteinsatzfahrzeug", "NEF")}
 STATUS = {"ok", "fehlt", "zu_wenig", "abgelaufen", "defekt", "na"}
 DEFAULT_WACHEN = ["RW Bad Homburg", "RW Königstein", "RW Kronberg", "RW Schmitten", "RW Köppern"]
 
@@ -25,6 +24,7 @@ CREATE TABLE IF NOT EXISTS rufname(id INTEGER PRIMARY KEY, name TEXT, typ TEXT, 
 CREATE TABLE IF NOT EXISTS kennzeichen(id INTEGER PRIMARY KEY, kz TEXT, bauart TEXT, ersatz INTEGER DEFAULT 0, aktiv INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS kategorie(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, liste TEXT DEFAULT 'Allgemein');
 CREATE TABLE IF NOT EXISTS benutzer(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL, pw_hash TEXT, rolle TEXT DEFAULT 'pruefer', aktiv INTEGER DEFAULT 1, created_at TEXT);
+CREATE TABLE IF NOT EXISTS fahrzeugtyp(key TEXT PRIMARY KEY, name TEXT, kurz TEXT);
 CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS template(id INTEGER PRIMARY KEY, name TEXT, typen TEXT, version TEXT,
   freigabe_von TEXT, freigabe_datum TEXT, hinweis TEXT);
@@ -78,6 +78,17 @@ def ex(sql, args=()):
     cur = db().execute(sql, args)
     db().commit()
     return cur.lastrowid
+
+
+def typen_info():
+    rows = {r["key"]: r for r in q("SELECT * FROM fahrzeugtyp")}
+    kurz, lang = {}, {}
+    for k, (n, kz) in TYP_DEFAULT.items():
+        r = rows.get(k)
+        n, kz = (r["name"] or n, r["kurz"] or kz) if r else (n, kz)
+        kurz[k], lang[k] = kz, "%s (%s)" % (n, kz)
+    bauart = {"ktw": kurz["ktw"] + " / " + kurz["nktw"], "rtw": kurz["rtw"], "nef": kurz["nef"]}
+    return lang, kurz, bauart, {k: (rows[k]["name"] if k in rows and rows[k]["name"] else TYP_DEFAULT[k][0]) for k in TYP_DEFAULT}
 
 
 def auth_name():
@@ -243,7 +254,7 @@ def kat_liste():
 def api_stamm():
     checks = q("SELECT c.id, c.typ, c.rufname, c.kennzeichen, c.datum, c.status, w.name AS wache "
                "FROM chk c LEFT JOIN wache w ON w.id=c.wache_id ORDER BY c.id DESC LIMIT 40")
-    return jsonify(typen=TYPEN, wachen=q("SELECT * FROM wache ORDER BY name"),
+    return jsonify(typen=typen_info()[0], typen_kurz=typen_info()[1], wachen=q("SELECT * FROM wache ORDER BY name"),
                    rufnamen=q("SELECT * FROM rufname WHERE aktiv=1 ORDER BY name"), kennzeichen=q("SELECT * FROM kennzeichen WHERE aktiv=1 ORDER BY ersatz, kz"), bauart=BAUART,
                    verfuegbar=[t for tpl in q("SELECT typen FROM template") for t in tpl["typen"].split(",")],
                    checks=checks)
@@ -284,7 +295,7 @@ def api_check(cid):
     used = {it["top"] for it in items}
     tops = [{"id": k, "name": v["name"], "art": v["art"], "mobil": v["mobil"], "standort": v["standort"]}
             for k, v in cmap.items() if v["parent_id"] is None and k in used]
-    return jsonify(check=c, template=tpl, tops=tops, items=items, typen=TYPEN, grenze=verfall_grenze().isoformat(),
+    return jsonify(check=c, template=tpl, tops=tops, items=items, typen=typen_info()[0], grenze=verfall_grenze().isoformat(),
                    **state_of(cid))
 
 
@@ -452,7 +463,7 @@ def api_admin():
     return jsonify(templates=out, wachen=q("SELECT * FROM wache ORDER BY name"),
                    rufnamen=q("SELECT r.*, (SELECT COUNT(*) FROM chk c WHERE c.rufname=r.name) AS n_checks FROM rufname r ORDER BY r.name"),
                    kennzeichen=q("SELECT k.*, (SELECT COUNT(*) FROM chk c WHERE c.kennzeichen=k.kz) AS n_checks FROM kennzeichen k ORDER BY k.bauart, k.ersatz, k.kz"),
-                   typen=TYPEN, bauart_name=BAUART_NAME,
+                   typen=typen_info()[0], typen_kurz=typen_info()[1], typen_name=typen_info()[3], bauart_name=typen_info()[2],
                    kategorien=q("SELECT k.*, (SELECT COUNT(*) FROM artikel a WHERE a.kategorie=k.name) AS n FROM kategorie k ORDER BY k.id"),
                    verfall_vorlauf=int(get_setting("verfall_vorlauf", "1")))
 
@@ -463,6 +474,31 @@ def api_wache_add():
     if n:
         db().execute("INSERT OR IGNORE INTO wache(name) VALUES(?)", (n,))
         db().commit()
+    return jsonify(ok=True)
+
+
+@app.patch("/api/admin/wache/<int:wid>")
+def api_wache_patch(wid):
+    n = (request.get_json(force=True).get("name") or "").strip()
+    if not n:
+        return jsonify(error="Der Name darf nicht leer sein."), 400
+    if q1("SELECT 1 AS x FROM wache WHERE lower(name)=lower(?) AND id<>?", (n, wid)):
+        return jsonify(error="Diese Rettungswache gibt es bereits."), 409
+    ex("UPDATE wache SET name=? WHERE id=?", (n, wid))
+    return jsonify(ok=True)
+
+
+@app.patch("/api/admin/fahrzeugtyp/<key>")
+def api_typ_patch(key):
+    if key not in TYP_DEFAULT:
+        abort(404)
+    d = request.get_json(force=True)
+    n, kz = (d.get("name") or "").strip(), (d.get("kurz") or "").strip()
+    if not n or not kz:
+        return jsonify(error="Bezeichnung und Kürzel dürfen nicht leer sein."), 400
+    if any(k != key and v == kz for k, v in typen_info()[1].items()):
+        return jsonify(error="Dieses Kürzel wird bereits für einen anderen Fahrzeugtyp verwendet."), 409
+    ex("INSERT INTO fahrzeugtyp(key,name,kurz) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET name=excluded.name, kurz=excluded.kurz", (key, n, kz))
     return jsonify(ok=True)
 
 
