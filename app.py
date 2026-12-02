@@ -105,8 +105,8 @@ def inject_version():
     return {"ver": {"version": version.VERSION, "build": version.BUILD_SHA + (" · " + version.BUILD_DATE if version.BUILD_DATE != "–" else "")}}
 
 
-VERSION_PAGE_T = PAGE_HEAD + """<h1>Version &amp; Änderungen</h1>
-<div class="card"><b>Fahrzeugcheck {{ ver.version }}</b><div class="muted">Build {{ ver.build }}</div></div>
+VERSION_PAGE_T = PAGE_HEAD + """<h1>Changelog</h1>
+<div class="card"><b>Aktuell: Version {{ ver.version }}</b><div class="muted">Build {{ ver.build }}</div></div>
 {% for v, d, items in changelog %}<div class="card"><h2 style="margin-top:0">{{ v }} <span class="muted">· {{ d }}</span></h2><ul>{% for i in items %}<li>{{ i }}</li>{% endfor %}</ul></div>{% endfor %}
 </main><footer class="ver">Fahrzeugcheck · Version {{ ver.version }} · Build {{ ver.build }}</footer></body></html>"""
 

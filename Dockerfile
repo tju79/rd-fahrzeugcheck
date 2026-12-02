@@ -1,7 +1,7 @@
 FROM python:3.12-slim
 WORKDIR /app
 RUN pip install --no-cache-dir flask gunicorn
-COPY *.py ./
+COPY *.py CHANGELOG.md ./
 ARG BUILD_SHA=
 ARG BUILD_DATE=
 ENV DB_PATH=/data/check.db BUILD_SHA=$BUILD_SHA BUILD_DATE=$BUILD_DATE

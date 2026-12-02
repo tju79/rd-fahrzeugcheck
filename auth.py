@@ -44,7 +44,7 @@ button{width:100%;margin-top:16px;min-height:48px;border-radius:10px;border:0;ba
 {% if ms %}<a href="/login/microsoft?next={{ nxt }}" style="display:block;text-align:center;margin-top:12px;padding:13px;border:1px solid var(--line);border-radius:10px;color:var(--ink);text-decoration:none;font-weight:700">Mit Office 365 anmelden</a>{% endif %}{% endif %}
 <input type="hidden" name="next" value="{{ nxt }}">
 {% if err %}<div class="err">{{ err }}</div>{% endif %}
-<p style="text-align:center;margin-top:16px;font-size:13px">Version {{ ver.version }} · Build {{ ver.build }}</p>
+<p style="text-align:center;margin-top:16px;font-size:13px"><a href="/version" style="color:inherit">Version {{ ver.version }}</a> · Build {{ ver.build }}</p>
 </form></body></html>"""
 
 
@@ -116,7 +116,7 @@ def register(app, q, q1, ex, db, get_setting, set_setting):
     @app.before_request
     def gate():
         p = request.path
-        if p in ("/login", "/login/microsoft", "/login/microsoft/callback", "/healthz") or p.startswith("/static"):
+        if p in ("/login", "/login/microsoft", "/login/microsoft/callback", "/healthz", "/version") or p.startswith("/static"):
             return None
         u = current()
         api = p.startswith("/api/")

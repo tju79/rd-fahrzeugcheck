@@ -114,7 +114,7 @@ async function start(){
     location.href='/check/'+r.id;}catch(e){$('#err').textContent=e.message;}
 }
 init();
-</script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · Version {{ ver.version }} · Build {{ ver.build }} · <a href="/version">Änderungen</a></footer></body></html>"""
+</script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · <a href="/version">Version {{ ver.version }}</a> · Build {{ ver.build }} · <a href="/version">Changelog</a></footer></body></html>"""
 
 CHECK_PAGE = HEAD + """
 <div id="app" class="muted">Lade …</div>
@@ -207,7 +207,7 @@ async function finish(){
 }
 async function reopen(){await api('/api/check/'+ID+'/reopen',{});load();}
 load();setInterval(poll,3000);
-</script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · Version {{ ver.version }} · Build {{ ver.build }} · <a href="/version">Änderungen</a></footer></body></html>"""
+</script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · <a href="/version">Version {{ ver.version }}</a> · Build {{ ver.build }} · <a href="/version">Changelog</a></footer></body></html>"""
 
 NACHFUELLEN_PAGE = HEAD + """
 <div id="app" class="muted">Lade …</div>
@@ -247,7 +247,7 @@ async function act(item,status){
 function copy(liste){const c=D.check;const t=D.lines.filter(l=>l.liste===liste&&l.rest>0).map(l=>l.rest+' × '+l.name).join('\\n');
   navigator.clipboard.writeText((liste==='Allgemein'?'Bestellung Materiallager':'Fehlmeldung Medikamente')+' – '+c.kennzeichen+' – '+c.datum+'\\n'+t).then(()=>toast('Kopiert'));}
 load();
-</script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · Version {{ ver.version }} · Build {{ ver.build }} · <a href="/version">Änderungen</a></footer></body></html>"""
+</script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · <a href="/version">Version {{ ver.version }}</a> · Build {{ ver.build }} · <a href="/version">Changelog</a></footer></body></html>"""
 
 BESTELLUNG_PAGE = HEAD + """
 <h1>Offene Bestellungen</h1>
@@ -271,4 +271,4 @@ function copy(liste){navigator.clipboard.writeText(L.filter(l=>l.liste===liste).
 async function ordered(liste){if(!confirm('Alle offenen Positionen dieser Liste als bestellt markieren?'))return;
   await api('/api/bestellung/bestellt',{keys:L.filter(l=>l.liste===liste).flatMap(l=>l.keys)});load();}
 load();
-</script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · Version {{ ver.version }} · Build {{ ver.build }} · <a href="/version">Änderungen</a></footer></body></html>"""
+</script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · <a href="/version">Version {{ ver.version }}</a> · Build {{ ver.build }} · <a href="/version">Changelog</a></footer></body></html>"""
