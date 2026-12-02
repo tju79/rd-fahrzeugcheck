@@ -28,3 +28,10 @@ Artikel mit Sollmenge, Prüfart, Kategorie, Verfallsdatum, Gültigkeit (KTW/NKTW
 - Keine Anmeldung/Benutzerverwaltung: der Name wird pro Gerät gespeichert. Nur im internen Netz betreiben.
 - Aufbewahrung 6 Monate ist noch nicht automatisiert.
 - Soll-Listen werden noch nicht als eigene Versionen kopiert; Änderungen wirken auf neue und laufende Checks.
+
+## Benutzer und Gruppen
+Beim ersten Aufruf wird der erste Administrator angelegt. Gruppen: Prüfer (Checks, Nachfüllen), Konfiguration/Leitung (zusätzlich Konfiguration, Bestellung, Check wiedereröffnen), Administrator (zusätzlich Benutzerverwaltung).
+
+## Optional: Office 365 (Microsoft Entra ID)
+App-Registrierung im Entra-Admin-Center: Webanwendung, Redirect-URI `BASE_URL/login/microsoft/callback` (HTTPS erforderlich), Client-Secret erzeugen.
+Umgebungsvariablen: MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET, BASE_URL. Benutzer werden vom Administrator angelegt, Benutzername = Microsoft-E-Mail (UPN); Passwort kann leer bleiben.

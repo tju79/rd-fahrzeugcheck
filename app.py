@@ -4,6 +4,7 @@ import sqlite3
 
 from flask import Flask, abort, g, jsonify, redirect, render_template_string, request
 
+import auth
 import seed
 from admin_page import ADMIN_PAGE
 from pages import BESTELLUNG_PAGE, CHECK_PAGE, HOME_PAGE, NACHFUELLEN_PAGE
@@ -23,6 +24,7 @@ CREATE TABLE IF NOT EXISTS wache(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NU
 CREATE TABLE IF NOT EXISTS rufname(id INTEGER PRIMARY KEY, name TEXT, typ TEXT, wache_id INTEGER, regel_kz_id INTEGER, aktiv INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS kennzeichen(id INTEGER PRIMARY KEY, kz TEXT, bauart TEXT, ersatz INTEGER DEFAULT 0, aktiv INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS kategorie(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, liste TEXT DEFAULT 'Allgemein');
+CREATE TABLE IF NOT EXISTS benutzer(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL, pw_hash TEXT, rolle TEXT DEFAULT 'pruefer', aktiv INTEGER DEFAULT 1, created_at TEXT);
 CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS template(id INTEGER PRIMARY KEY, name TEXT, typen TEXT, version TEXT,
   freigabe_von TEXT, freigabe_datum TEXT, hinweis TEXT);
@@ -76,6 +78,10 @@ def ex(sql, args=()):
     cur = db().execute(sql, args)
     db().commit()
     return cur.lastrowid
+
+
+def auth_name():
+    return g.user["name"] if g.get("user") else ""
 
 
 def get_setting(key, default):
@@ -260,7 +266,7 @@ def api_check_new():
     cid = ex("INSERT INTO chk(template_id,template_version,typ,rufname,kennzeichen,wache_id,datum,erstellt_von,created_at)"
              " VALUES(?,?,?,?,?,?,?,?,?)",
              (tpl["id"], tpl["version"], typ, rufname, kz, d["wache_id"], datetime.date.today().isoformat(),
-              d.get("name", ""), now()))
+              auth_name(), now()))
     return jsonify(id=cid)
 
 
@@ -314,7 +320,7 @@ def api_result(cid):
        " verfall_datum=excluded.verfall_datum, messwert=excluded.messwert, bemerkung=excluded.bemerkung,"
        " bearbeiter=excluded.bearbeiter, updated_at=excluded.updated_at",
        (cid, item["id"], status, ist, vd, (d.get("messwert") or "").strip(), (d.get("bemerkung") or "").strip(),
-        d.get("bearbeiter", ""), now()))
+        auth_name(), now()))
     return jsonify(result=q1("SELECT * FROM result WHERE check_id=? AND item_id=?", (cid, item["id"])))
 
 
@@ -335,7 +341,7 @@ def api_claim(cid):
         ex("INSERT INTO claim(check_id,container_id,bearbeiter,state,updated_at) VALUES(?,?,?,?,?)"
            " ON CONFLICT(check_id,container_id) DO UPDATE SET bearbeiter=excluded.bearbeiter, state=excluded.state,"
            " updated_at=excluded.updated_at",
-           (cid, d["container_id"], d.get("bearbeiter", ""), d.get("state", "in_arbeit"), now()))
+           (cid, d["container_id"], auth_name(), d.get("state", "in_arbeit"), now()))
     return jsonify(ok=True)
 
 
@@ -343,7 +349,7 @@ def api_claim(cid):
 def api_finish(cid):
     get_check(cid)
     d = request.get_json(force=True)
-    ex("UPDATE chk SET status='abgeschlossen', abgeschlossen_von=? WHERE id=?", (d.get("bearbeiter", ""), cid))
+    ex("UPDATE chk SET status='abgeschlossen', abgeschlossen_von=? WHERE id=?", (auth_name(), cid))
     return jsonify(ok=True)
 
 
@@ -397,7 +403,7 @@ def api_refill(cid):
     ex("INSERT INTO refill(check_id,item_id,menge,status,bearbeiter,updated_at) VALUES(?,?,?,?,?,?)"
        " ON CONFLICT(check_id,item_id) DO UPDATE SET menge=excluded.menge, status=excluded.status,"
        " bearbeiter=excluded.bearbeiter, updated_at=excluded.updated_at, bestellt=0",
-       (cid, d["item_id"], menge, st, d.get("bearbeiter", ""), now()))
+       (cid, d["item_id"], menge, st, auth_name(), now()))
     return jsonify(ok=True)
 
 
@@ -673,7 +679,13 @@ def api_artikel_del(aid):
 
 
 
+def set_setting(key, value):
+    ex("INSERT INTO setting(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+
+
 init_db()
+with app.app_context():
+    auth.register(app, q, q1, ex, db, get_setting, set_setting)
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=8080, debug=False)

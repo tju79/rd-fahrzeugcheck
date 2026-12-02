@@ -47,7 +47,8 @@ td input,td select{min-height:36px;padding:5px 8px;font-size:15px}
 
 HEAD = """<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Fahrzeugcheck Rettungsdienst</title>""" + CSS + """</head><body>
-<header class="top"><a href="/">Fahrzeugcheck</a><a href="/bestellung">Bestellung</a><a href="/admin">Konfiguration</a><span class="sp"></span><span id="who" class="muted" style="color:#fff"></span></header><main>
+<script>window.ME={{ me|tojson }};</script>
+<header class="top"><a href="/">Fahrzeugcheck</a>{% if me.rolle in ('leitung','admin') %}<a href="/bestellung">Bestellung</a><a href="/admin">Konfiguration</a>{% endif %}<span class="sp"></span><span id="who" class="muted" style="color:#fff"></span></header><main>
 """
 
 COMMON_JS = """
@@ -60,12 +61,13 @@ async function api(url,body,method){
   if(!r.ok)throw new Error(j.error||('Fehler '+r.status));
   return j;
 }
-function myName(ask){let n=localStorage.getItem('rd_name')||'';
+function myName(ask){if(window.ME&&ME.name)return ME.name;let n=localStorage.getItem('rd_name')||'';
   if(!n&&ask!==false){n=(prompt('Name der Erfassungsperson:')||'').trim();if(n)localStorage.setItem('rd_name',n);}
   return n;}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3500);}
-function showWho(){const w=$('#who');if(w){const n=myName(false);w.innerHTML=n?('Angemeldet als <b>'+esc(n)+'</b> · <a href="#" onclick="rename();return false">ändern</a>'):'';}}
-function rename(){const n=(prompt('Name der Erfassungsperson:',myName(false))||'').trim();if(n){localStorage.setItem('rd_name',n);showWho();if(window.render)render();}}
+function showWho(){const w=$('#who');if(w){w.innerHTML='<b>'+esc(ME.name)+'</b> ('+esc(ME.rolle_name)+') · <a href="#" onclick="chgPw();return false">Passwort ändern</a> · <a href="/logout">Abmelden</a>';}}
+async function chgPw(){const alt=prompt('Bisheriges Passwort:');if(alt==null)return;const neu=prompt('Neues Passwort (mind. 8 Zeichen):');if(neu==null)return;
+  try{await api('/api/me/passwort',{alt,neu});toast('Passwort geändert');}catch(e){alert(e.message);}}
 """
 
 HOME_PAGE = HEAD + """
@@ -76,7 +78,7 @@ HOME_PAGE = HEAD + """
 <div><label>Rufname</label><select id="rn" onchange="pickRn()"></select></div>
 <div><label>KFZ-Kennzeichen</label><select id="kz"></select></div>
 <div><label>Rettungswache</label><select id="wache"></select></div>
-<div><label>Name der Erfassungsperson</label><input id="name" autocomplete="off"></div>
+<div><label>Erfassungsperson (angemeldet)</label><input id="name" readonly></div>
 </div>
 <p><button class="pri" onclick="start()">Check starten</button> <span id="err" style="color:var(--bad)"></span></p>
 </div>
@@ -101,7 +103,7 @@ async function init(){
   $('#typ').innerHTML=Object.entries(s.typen).map(([k,v])=>`<option value="${k}" ${s.verfuegbar.includes(k)?'':'disabled'}>${esc(v)}${s.verfuegbar.includes(k)?'':' – noch keine Soll-Liste'}</option>`).join('');
   $('#wache').innerHTML='<option value="">– bitte wählen –</option>'+s.wachen.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('');
   $('#typ').onchange=fillFz;fillFz();
-  $('#name').value=myName(false);
+  $('#name').value=ME.name;$('#name').readOnly=true;
   $('#list').innerHTML=s.checks.length?'<table><tr><th>Datum</th><th>Fahrzeug</th><th>Wache</th><th>Typ</th><th>Status</th><th></th></tr>'+s.checks.map(c=>`<tr><td>${esc(c.datum)}</td><td>${esc(c.rufname)} · ${esc(c.kennzeichen)}</td><td>${esc(c.wache)}</td><td>${esc((s.typen[c.typ]||c.typ).split(' ')[0])}</td><td><span class="badge ${c.status==='offen'?'b-warn':'b-ok'}">${c.status}</span></td><td><a href="/check/${c.id}">${c.status==='offen'?'weiter':'ansehen'}</a> · <a href="/check/${c.id}/nachfuellen">Nachfüllen</a></td></tr>`).join('')+'</table>':'Noch keine Checks.';
   showWho();
 }

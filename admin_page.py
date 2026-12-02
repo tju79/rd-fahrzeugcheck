@@ -46,9 +46,9 @@ const ARTEN=['Bereich','Schrank','Fach','Staufach','Tasche','Rucksack','Mappe','
 const PRUEF=['Menge','Vorhanden','Funktion','Datum','Messwert','Gerätecheck'];
 let KATS=[];
 let A=null,tab='artikel',q='',fGilt='',fKat='',fVerf=false,fMehr=false,selA=null,selC=null;
-const tabs=[['artikel','Artikel'],['behaelter','Behältnisse'],['fahrzeuge','Rufnamen & Kennzeichen'],['liste','Soll-Liste & Version'],['allg','Wachen & Einstellungen']];
+const tabs=[['artikel','Artikel'],['behaelter','Behältnisse'],['fahrzeuge','Rufnamen & Kennzeichen'],['liste','Soll-Liste & Version'],['allg','Wachen & Einstellungen']].concat(ME.rolle==='admin'?[['benutzer','Benutzer']]:[]);
 
-async function load(){A=await api('/api/admin');derive();render();showWho();}
+async function load(){A=await api('/api/admin');if(ME.rolle==='admin')A.users=await api('/api/admin/benutzer');derive();render();showWho();}
 function derive(){
   KATS=A.kategorien.map(k=>k.name);A.kl={};A.kategorien.forEach(k=>A.kl[k.name]=k.liste);
   A.cmap={};A.tpl={};A.types=[];
@@ -66,7 +66,7 @@ function typesOf(i){const t=A.tpl[i.template_id];return i.gueltig==='alle'?t.typ
 const gl=a=>a.alle?'Alle Fahrzeuge':'nur '+[...a.types].map(t=>TL[t]||t).join(' + ');
 function render(){
   $('#tabs').innerHTML=tabs.map(([k,v])=>`<div class="atab ${tab===k?'act':''}" onclick="tab='${k}';render()">${v}</div>`).join('');
-  $('#app').innerHTML=tab==='artikel'?vArtikel():tab==='behaelter'?vBehaelter():tab==='liste'?vListe():tab==='fahrzeuge'?vFz():vAllg();
+  $('#app').innerHTML=tab==='artikel'?vArtikel():tab==='behaelter'?vBehaelter():tab==='liste'?vListe():tab==='fahrzeuge'?vFz():tab==='benutzer'?vUsers():vAllg();
 }
 
 /* ---------------- Artikel ---------------- */
@@ -204,6 +204,27 @@ const rnAdd=()=>wrap(api('/api/admin/rufname',{typ:'ktw'}));
 const kzAdd=(b,e)=>wrap(api('/api/admin/kennzeichen',{bauart:b,ersatz:e}));
 function rnDel(id){if(confirm('Rufname löschen? Bereits erfasste Checks bleiben erhalten.'))wrap(api('/api/admin/rufname/'+id,undefined,'DELETE'));}
 function kzDel(id){if(confirm('Kennzeichen löschen? Bereits erfasste Checks bleiben erhalten.'))wrap(api('/api/admin/kennzeichen/'+id,undefined,'DELETE'));}
+function vUsers(){
+  const U=A.users,R=Object.entries(U.rollen);
+  const row=u=>`<div class="place"><div class="g">
+   <div class="f2"><label>Anzeigename (Erfassungsperson)</label><input value="${esc(u.name)}" onchange="uP(${u.id},{name:this.value})"></div>
+   <div><label>Benutzername${U.ms?' (= Microsoft-E-Mail)':''}</label><input value="${esc(u.username)}" disabled></div>
+   <div><label>Gruppe</label><select onchange="uP(${u.id},{rolle:this.value})">${R.map(([k,v])=>`<option value="${k}" ${k===u.rolle?'selected':''}>${esc(v)}</option>`).join('')}</select></div>
+   <div class="ck"><label><input type="checkbox" ${u.aktiv?'checked':''} onchange="uP(${u.id},{aktiv:this.checked})">Aktiv</label>
+    <button class="small" onclick="uPw(${u.id})">Passwort setzen</button>${u.id!==U.me?`<button class="small" onclick="uDel(${u.id})">✕</button>`:''}</div></div></div>`;
+  return `<div class="card"><h2 style="margin-top:0">Benutzer &amp; Gruppen</h2>
+   <p class="muted"><b>Prüfer:</b> Checks durchführen und Nachfüllen. <b>Konfiguration/Leitung:</b> zusätzlich Konfiguration, Bestellung und Wiedereröffnen von Checks. <b>Administrator:</b> zusätzlich Benutzerverwaltung.</p>
+   ${U.benutzer.map(row).join('')}</div>
+   <div class="card"><h2 style="margin-top:0">Neuer Benutzer</h2><div class="place"><div class="g">
+    <div class="f2"><label>Anzeigename</label><input id="nu_n"></div><div><label>Benutzername</label><input id="nu_u" autocapitalize="none"></div>
+    <div><label>Passwort (mind. 8 Zeichen)${U.ms?' – leer lassen = nur Office 365':''}</label><input id="nu_p" type="text" autocomplete="off"></div>
+    <div><label>Gruppe</label><select id="nu_r">${R.map(([k,v])=>`<option value="${k}" ${k==='pruefer'?'selected':''}>${esc(v)}</option>`).join('')}</select></div>
+    <div class="ck"><button class="pri" onclick="uAdd()">Benutzer anlegen</button></div></div></div></div>`;
+}
+const uP=(id,p)=>wrap(api('/api/admin/benutzer/'+id,p,'PATCH'));
+function uPw(id){const p=prompt('Neues Passwort (mind. 8 Zeichen):');if(p)uP(id,{pw:p});}
+function uDel(id){if(confirm('Benutzer löschen? Bereits erfasste Checks bleiben unverändert.'))wrap(api('/api/admin/benutzer/'+id,undefined,'DELETE'));}
+function uAdd(){wrap(api('/api/admin/benutzer',{name:$('#nu_n').value,username:$('#nu_u').value,pw:$('#nu_p').value,rolle:$('#nu_r').value}));}
 function vAllg(){
   return `<div class="card"><h2 style="margin-top:0">Rettungswachen (Dropdown beim Check)</h2><div>${A.wachen.map(w=>`<span class="badge b-ok" style="font-size:15px;margin:3px">${esc(w.name)} <a href="#" onclick="delW(${w.id});return false">✕</a></span>`).join('')}</div>
    <p><input id="nw" placeholder="Neue Wache" style="max-width:300px;display:inline-block"> <button onclick="addW()">Hinzufügen</button></p></div>
@@ -219,7 +240,7 @@ function vAllg(){
 /* ---------------- Aktionen ---------------- */
 const ok=()=>toast('Gespeichert');
 async function wrap(p){try{await p;ok();await reload();}catch(e){alert(e.message);await reload();}}
-async function reload(){const y=window.scrollY,l=document.querySelector('.list'),ls=l?l.scrollTop:0;A=await api('/api/admin');derive();render();window.scrollTo(0,y);const l2=document.querySelector('.list');if(l2)l2.scrollTop=ls;}
+async function reload(){const y=window.scrollY,l=document.querySelector('.list'),ls=l?l.scrollTop:0;A=await api('/api/admin');if(ME.rolle==='admin')A.users=await api('/api/admin/benutzer');derive();render();window.scrollTo(0,y);const l2=document.querySelector('.list');if(l2)l2.scrollTop=ls;}
 const aPatch=(id,p)=>wrap(api('/api/admin/artikel/'+id,p,'PATCH'));
 const iPatch=(id,p)=>wrap(api('/api/admin/item/'+id,p,'PATCH'));
 const cPatch=(id,p)=>wrap(api('/api/admin/container/'+id,p,'PATCH'));

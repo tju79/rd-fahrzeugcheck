@@ -7,3 +7,9 @@ services:
       - "8080:8080"
     volumes:
       - ./data:/data
+    # Optional: Anmeldung mit Office 365 (alle vier Werte setzen, dann erscheint der Button auf der Login-Seite)
+    # environment:
+    #   MS_TENANT_ID: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+    #   MS_CLIENT_ID: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+    #   MS_CLIENT_SECRET: "geheimer-wert"
+    #   BASE_URL: "https://fahrzeugcheck.example.de"
