@@ -6,7 +6,9 @@ from flask import Flask, abort, g, jsonify, redirect, render_template_string, re
 
 import auth
 import seed
+import version
 from admin_page import ADMIN_PAGE
+from pages import HEAD as PAGE_HEAD
 from pages import BESTELLUNG_PAGE, CHECK_PAGE, HOME_PAGE, NACHFUELLEN_PAGE
 
 DB_PATH = os.environ.get("DB_PATH", "/data/check.db")
@@ -96,6 +98,17 @@ def typen_info():
         b = BAUART[k]
         bauart.setdefault(b, bn[b])
     return lang, kurz, bauart, {k: (rows[k]["name"] if k in rows and rows[k]["name"] else TYP_DEFAULT[k][0]) for k in order}
+
+
+@app.context_processor
+def inject_version():
+    return {"ver": {"version": version.VERSION, "build": version.BUILD_SHA + (" · " + version.BUILD_DATE if version.BUILD_DATE != "–" else "")}}
+
+
+VERSION_PAGE_T = PAGE_HEAD + """<h1>Version &amp; Änderungen</h1>
+<div class="card"><b>Fahrzeugcheck {{ ver.version }}</b><div class="muted">Build {{ ver.build }}</div></div>
+{% for v, d, items in changelog %}<div class="card"><h2 style="margin-top:0">{{ v }} <span class="muted">· {{ d }}</span></h2><ul>{% for i in items %}<li>{{ i }}</li>{% endfor %}</ul></div>{% endfor %}
+</main><footer class="ver">Fahrzeugcheck · Version {{ ver.version }} · Build {{ ver.build }}</footer></body></html>"""
 
 
 def auth_name():
@@ -228,6 +241,11 @@ def need_of(item, res):
 
 
 # ------------------------------------------------------------------ Seiten
+
+@app.route("/version")
+def version_page():
+    return render_template_string(VERSION_PAGE_T, changelog=version.CHANGELOG)
+
 
 @app.route("/")
 def home():

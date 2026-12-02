@@ -288,4 +288,4 @@ const typP=(k,p)=>wrap(api('/api/admin/fahrzeugtyp/'+k,p,'PATCH'));
 async function addW(){await api('/api/admin/wache',{name:$('#nw').value});reload();}
 async function delW(id){try{await api('/api/admin/wache/'+id,undefined,'DELETE');reload();}catch(e){alert(e.message);}}
 load();
-</script>{% endraw %}</main></body></html>"""
+</script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · Version {{ ver.version }} · Build {{ ver.build }} · <a href="/version">Änderungen</a></footer></body></html>"""

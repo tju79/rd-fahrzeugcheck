@@ -41,6 +41,7 @@ th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;font-s
 th{background:#eef0f3;position:sticky;top:0}
 td input,td select{min-height:36px;padding:5px 8px;font-size:15px}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 18px;border-radius:10px;z-index:9}
+footer.ver{max-width:1100px;margin:0 auto;padding:14px;font-size:13px;color:var(--mut);text-align:center}footer.ver a{color:var(--mut)}
 @media print{header.top,button,.noprint{display:none!important}body{background:#fff}.card{border:0;padding:0}}
 </style>
 """
@@ -113,7 +114,7 @@ async function start(){
     location.href='/check/'+r.id;}catch(e){$('#err').textContent=e.message;}
 }
 init();
-</script>{% endraw %}</main></body></html>"""
+</script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · Version {{ ver.version }} · Build {{ ver.build }} · <a href="/version">Änderungen</a></footer></body></html>"""
 
 CHECK_PAGE = HEAD + """
 <div id="app" class="muted">Lade …</div>
@@ -206,7 +207,7 @@ async function finish(){
 }
 async function reopen(){await api('/api/check/'+ID+'/reopen',{});load();}
 load();setInterval(poll,3000);
-</script>{% endraw %}</main></body></html>"""
+</script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · Version {{ ver.version }} · Build {{ ver.build }} · <a href="/version">Änderungen</a></footer></body></html>"""
 
 NACHFUELLEN_PAGE = HEAD + """
 <div id="app" class="muted">Lade …</div>
@@ -246,7 +247,7 @@ async function act(item,status){
 function copy(liste){const c=D.check;const t=D.lines.filter(l=>l.liste===liste&&l.rest>0).map(l=>l.rest+' × '+l.name).join('\\n');
   navigator.clipboard.writeText((liste==='Allgemein'?'Bestellung Materiallager':'Fehlmeldung Medikamente')+' – '+c.kennzeichen+' – '+c.datum+'\\n'+t).then(()=>toast('Kopiert'));}
 load();
-</script>{% endraw %}</main></body></html>"""
+</script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · Version {{ ver.version }} · Build {{ ver.build }} · <a href="/version">Änderungen</a></footer></body></html>"""
 
 BESTELLUNG_PAGE = HEAD + """
 <h1>Offene Bestellungen</h1>
@@ -270,4 +271,4 @@ function copy(liste){navigator.clipboard.writeText(L.filter(l=>l.liste===liste).
 async function ordered(liste){if(!confirm('Alle offenen Positionen dieser Liste als bestellt markieren?'))return;
   await api('/api/bestellung/bestellt',{keys:L.filter(l=>l.liste===liste).flatMap(l=>l.keys)});load();}
 load();
-</script>{% endraw %}</main></body></html>"""
+</script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · Version {{ ver.version }} · Build {{ ver.build }} · <a href="/version">Änderungen</a></footer></body></html>"""
