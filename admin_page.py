@@ -252,8 +252,8 @@ function uPw(id){const p=prompt('Neues Passwort (mind. 8 Zeichen):');if(p)uP(id,
 function uDel(id){if(confirm('Benutzer löschen? Bereits erfasste Checks bleiben unverändert.'))wrap(api('/api/admin/benutzer/'+id,undefined,'DELETE'));}
 function uAdd(){wrap(api('/api/admin/benutzer',{name:$('#nu_n').value,username:$('#nu_u').value,pw:$('#nu_p').value,rolle:$('#nu_r').value}));}
 function vAllg(){
-  return `<div class="card"><h2 style="margin-top:0">Fahrzeugtypen</h2><p class="muted">Bezeichnung und Kürzel, wie sie überall in der Anwendung angezeigt werden. Bereits erfasste Checks zeigen automatisch die neue Schreibweise.</p>
-   ${Object.keys(A.typen).map(k=>`<div class="place"><div class="g"><div class="f2"><label>Bezeichnung</label><input value="${esc(A.typen_name[k])}" onchange="typP('${k}',{name:this.value,kurz:A.typen_kurz['${k}']})"></div>
+  return `<div class="card"><h2 style="margin-top:0">Fahrzeugtypen</h2><p class="muted">Reihenfolge, Bezeichnung und Kürzel, wie sie überall in der Anwendung angezeigt werden (z. B. im Dropdown beim Check). Bereits erfasste Checks zeigen automatisch die neue Schreibweise.</p>
+   ${Object.keys(A.typen).map((k,ix,arr)=>`<div class="place"><div class="g"><div class="ck" style="grid-column:1/-1;gap:8px"><b>${ix+1}.</b><button class="small" ${ix===0?'disabled':''} onclick="typMove('${k}',-1)">▲ nach oben</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="typMove('${k}',1)">▼ nach unten</button></div><div class="f2"><label>Bezeichnung</label><input value="${esc(A.typen_name[k])}" onchange="typP('${k}',{name:this.value,kurz:A.typen_kurz['${k}']})"></div>
     <div><label>Kürzel</label><input value="${esc(A.typen_kurz[k])}" onchange="typP('${k}',{name:A.typen_name['${k}'],kurz:this.value})"></div></div></div>`).join('')}</div>
    <div class="card"><h2 style="margin-top:0">Rettungswachen (Dropdown beim Check)</h2>
    ${A.wachen.map(w=>`<div class="place"><div class="g"><div class="f2"><label>Name</label><input value="${esc(w.name)}" onchange="wP(${w.id},{name:this.value})"></div>
@@ -282,6 +282,7 @@ async function merge(id){const to=$('#mrg').value;if(!to)return alert('Bitte Zie
   if(confirm('„'+a.name+'“ mit „'+b.name+'“ zusammenführen? Alle Orte von „'+a.name+'“ gehören dann zu „'+b.name+'“.')){selA=+to;wrap(api('/api/admin/artikel/'+id+'/merge',{into:to}));}}
 function addPlace(aid){const a=A.arts[aid];wrap(api('/api/admin/item',{container_id:$('#addc').value,name:a.name,soll:$('#adds').value}));}
 function addToC(cid){const n=$('#nn').value.trim();if(!n)return;wrap(api('/api/admin/item',{container_id:cid,name:n,soll:$('#ns').value}));}
+function typMove(k,d){const o=Object.keys(A.typen),i=o.indexOf(k),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];wrap(api('/api/admin/fahrzeugtyp-reihenfolge',{order:o}));}
 const wP=(id,p)=>wrap(api('/api/admin/wache/'+id,p,'PATCH'));
 const typP=(k,p)=>wrap(api('/api/admin/fahrzeugtyp/'+k,p,'PATCH'));
 async function addW(){await api('/api/admin/wache',{name:$('#nw').value});reload();}

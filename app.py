@@ -11,6 +11,7 @@ from pages import BESTELLUNG_PAGE, CHECK_PAGE, HOME_PAGE, NACHFUELLEN_PAGE
 
 DB_PATH = os.environ.get("DB_PATH", "/data/check.db")
 app = Flask(__name__)
+app.json.sort_keys = False
 
 BAUART = {"ktw": "ktw", "nktw": "ktw", "rtw": "rtw", "nef": "nef"}  # KTW und NKTW teilen sich den Kennzeichen-Pool
 TYP_DEFAULT = {"ktw": ("Krankenwagen", "KTW"), "nktw": ("Notfallkrankenwagen", "NKTW"),
@@ -24,7 +25,7 @@ CREATE TABLE IF NOT EXISTS rufname(id INTEGER PRIMARY KEY, name TEXT, typ TEXT, 
 CREATE TABLE IF NOT EXISTS kennzeichen(id INTEGER PRIMARY KEY, kz TEXT, bauart TEXT, ersatz INTEGER DEFAULT 0, aktiv INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS kategorie(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, liste TEXT DEFAULT 'Allgemein');
 CREATE TABLE IF NOT EXISTS benutzer(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL, pw_hash TEXT, rolle TEXT DEFAULT 'pruefer', aktiv INTEGER DEFAULT 1, created_at TEXT);
-CREATE TABLE IF NOT EXISTS fahrzeugtyp(key TEXT PRIMARY KEY, name TEXT, kurz TEXT);
+CREATE TABLE IF NOT EXISTS fahrzeugtyp(key TEXT PRIMARY KEY, name TEXT, kurz TEXT, sort INTEGER);
 CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS template(id INTEGER PRIMARY KEY, name TEXT, typen TEXT, version TEXT,
   freigabe_von TEXT, freigabe_datum TEXT, hinweis TEXT);
@@ -83,12 +84,18 @@ def ex(sql, args=()):
 def typen_info():
     rows = {r["key"]: r for r in q("SELECT * FROM fahrzeugtyp")}
     kurz, lang = {}, {}
-    for k, (n, kz) in TYP_DEFAULT.items():
+    order = sorted(TYP_DEFAULT, key=lambda k: (rows[k]["sort"] if k in rows and rows[k].get("sort") is not None else 100 + list(TYP_DEFAULT).index(k)))
+    for k in order:
+        n, kz = TYP_DEFAULT[k]
         r = rows.get(k)
         n, kz = (r["name"] or n, r["kurz"] or kz) if r else (n, kz)
         kurz[k], lang[k] = kz, "%s (%s)" % (n, kz)
-    bauart = {"ktw": kurz["ktw"] + " / " + kurz["nktw"], "rtw": kurz["rtw"], "nef": kurz["nef"]}
-    return lang, kurz, bauart, {k: (rows[k]["name"] if k in rows and rows[k]["name"] else TYP_DEFAULT[k][0]) for k in TYP_DEFAULT}
+    bn = {"ktw": kurz["ktw"] + " / " + kurz["nktw"], "rtw": kurz["rtw"], "nef": kurz["nef"]}
+    bauart = {}
+    for k in order:
+        b = BAUART[k]
+        bauart.setdefault(b, bn[b])
+    return lang, kurz, bauart, {k: (rows[k]["name"] if k in rows and rows[k]["name"] else TYP_DEFAULT[k][0]) for k in order}
 
 
 def auth_name():
@@ -147,6 +154,11 @@ def init_db():
             con.execute("INSERT OR IGNORE INTO wache(name) VALUES(?)", (w,))
         con.execute("INSERT OR IGNORE INTO setting(key,value) VALUES('verfall_vorlauf','1')")
         con.commit()
+    try:
+        con.execute("ALTER TABLE fahrzeugtyp ADD COLUMN sort INTEGER")
+        con.commit()
+    except sqlite3.OperationalError:
+        pass
     for n, l in (("Allgemein", "Allgemein"), ("Medikament", "Medikamente"), ("Hygiene", "Allgemein")):
         con.execute("INSERT OR IGNORE INTO kategorie(name,liste) VALUES(?,?)", (n, l))
     con.execute("INSERT OR IGNORE INTO kategorie(name,liste) SELECT DISTINCT kategorie, 'Allgemein' FROM artikel WHERE kategorie IS NOT NULL")
@@ -488,6 +500,18 @@ def api_wache_patch(wid):
     return jsonify(ok=True)
 
 
+@app.post("/api/admin/fahrzeugtyp-reihenfolge")
+def api_typ_order():
+    order = request.get_json(force=True).get("order") or []
+    if sorted(order) != sorted(TYP_DEFAULT):
+        return jsonify(error="Ungültige Reihenfolge."), 400
+    info = typen_info()
+    for i, k in enumerate(order):
+        n = info[3][k]
+        ex("INSERT INTO fahrzeugtyp(key,name,kurz,sort) VALUES(?,?,?,?) ON CONFLICT(key) DO UPDATE SET sort=excluded.sort", (k, n, info[1][k], i))
+    return jsonify(ok=True)
+
+
 @app.patch("/api/admin/fahrzeugtyp/<key>")
 def api_typ_patch(key):
     if key not in TYP_DEFAULT:
@@ -498,7 +522,8 @@ def api_typ_patch(key):
         return jsonify(error="Bezeichnung und Kürzel dürfen nicht leer sein."), 400
     if any(k != key and v == kz for k, v in typen_info()[1].items()):
         return jsonify(error="Dieses Kürzel wird bereits für einen anderen Fahrzeugtyp verwendet."), 409
-    ex("INSERT INTO fahrzeugtyp(key,name,kurz) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET name=excluded.name, kurz=excluded.kurz", (key, n, kz))
+    ex("INSERT INTO fahrzeugtyp(key,name,kurz,sort) VALUES(?,?,?,?) ON CONFLICT(key) DO UPDATE SET name=excluded.name, kurz=excluded.kurz",
+       (key, n, kz, list(typen_info()[0]).index(key)))
     return jsonify(ok=True)
 
 
