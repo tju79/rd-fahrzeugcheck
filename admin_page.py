@@ -333,10 +333,13 @@ function vKat(){
 }
 function vSys(){
   return `<div class="card"><h2 style="margin-top:0">Verfallsvorlauf</h2><label>Monate (0 = nur laufender Monat, 1 = auch Folgemonat)</label>
-   <input type="number" min="0" max="6" value="${A.verfall_vorlauf}" style="max-width:120px" onchange="api('/api/admin/setting',{key:'verfall_vorlauf',value:this.value}).then(()=>toast('Gespeichert'))"></div>`;
+   <input type="number" min="0" max="6" value="${A.verfall_vorlauf}" style="max-width:120px" onchange="api('/api/admin/setting',{key:'verfall_vorlauf',value:this.value}).then(()=>toast('Gespeichert'))"></div>
+   <div class="card"><h2 style="margin-top:0">Alle Artikel entfernen</h2><p class="muted">Entfernt alle Artikel samt Soll-Mengen aus sämtlichen Baureihen. Behältnisse, Baureihen, Fahrzeuge, Kategorien und Wachen bleiben erhalten. Bereits erfasste Checks bleiben lesbar.</p>
+   <button class="btn" style="background:#b3261e;color:#fff" onclick="delAllArt()">Alle Artikel entfernen …</button></div>`;
 }
 
 /* ---------------- Aktionen ---------------- */
+async function delAllArt(){const t=prompt('Alle Artikel werden entfernt. Zur Bestätigung bitte exakt eingeben:\nALLE ARTIKEL ENTFERNEN');if(t===null)return;wrap(api('/api/admin/artikel-alle-entfernen',{bestaetigung:t}));}
 const ok=()=>toast('Gespeichert');
 async function wrap(p){try{await p;ok();await reload();}catch(e){alert(e.message);await reload();}}
 async function reload(){const y=window.scrollY,l=document.querySelector('.list'),ls=l?l.scrollTop:0;A=await api('/api/admin');if(ME.rolle==='admin')A.users=await api('/api/admin/benutzer');derive();render();window.scrollTo(0,y);const l2=document.querySelector('.list');if(l2)l2.scrollTop=ls;}

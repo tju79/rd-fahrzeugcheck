@@ -16,6 +16,7 @@ button{min-height:46px;padding:8px 16px;border-radius:10px;border:1px solid var(
 button.pri{background:var(--red);color:#fff;border-color:var(--red)}
 button.good{background:var(--ok);color:#fff;border-color:var(--ok)}
 button.bad{background:var(--bad);color:#fff;border-color:var(--bad)}
+.print-only{display:none}@media print{.print-only{display:inline}}
 button.sel{outline:3px solid var(--blue)}
 button.small{min-height:34px;padding:4px 10px;font-size:15px}
 .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
@@ -49,7 +50,7 @@ footer.ver{max-width:1100px;margin:0 auto;padding:14px;font-size:13px;color:var(
 HEAD = """<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Fahrzeugcheck Rettungsdienst</title>""" + CSS + """</head><body>
 <script>window.ME={{ me|tojson }};</script>
-<header class="top"><a href="/">Fahrzeugcheck</a>{% if me.rolle in ('leitung','admin') %}<a href="/bestellung">Bestellung</a><a href="/admin">Konfiguration</a>{% endif %}<span class="sp"></span><span id="who" class="muted" style="color:#fff"></span></header><main>
+<header class="top"><a href="/">Fahrzeugcheck</a><a href="/fehler">Fehler</a>{% if me.rolle in ('leitung','admin') %}<a href="/bestellung">Bestellung</a><a href="/admin">Konfiguration</a>{% endif %}<span class="sp"></span><span id="who" class="muted" style="color:#fff"></span></header><main>
 """
 
 COMMON_JS = """
@@ -123,7 +124,7 @@ CHECK_PAGE = HEAD + """
 """ + COMMON_JS + """
 let S=null,cur=null,open={},draft={};
 const ST={ok:'OK',fehlt:'Fehlt',zu_wenig:'Zu wenig',abgelaufen:'Abgelaufen',defekt:'Defekt',na:'Nicht vorhanden'};
-async function load(){S=await api('/api/check/'+ID);if(!cur||!S.tops.find(t=>t.id==cur))cur=S.tops[0].id;render();showWho();}
+async function load(){S=await api('/api/check/'+ID);await loadFehler();if(!cur||!S.tops.find(t=>t.id==cur))cur=S.tops[0].id;render();showWho();}
 async function poll(){
   if(!S)return;const a=document.activeElement;if(a&&['INPUT','TEXTAREA','SELECT'].includes(a.tagName))return;
   try{const st=await api('/api/check/'+ID+'/state');S.results=st.results;S.claims=st.claims;S.status=st.status;S.check.status=st.status;render();}catch(e){}
@@ -178,6 +179,8 @@ function render(){
   let last=null;
   for(const it of topItems(cur)){const p=it.pfad.join(' › ');if(p!==last){h+=p?`<h3>${esc(p)}</h3>`:'';last=p;}h+=row(it);}
   h+='</div>';
+  h+=`<div class="card noprint"><h2 style="margin-top:0">Fehler am Fahrzeug melden</h2><div class="hint">Für Schäden oder Mängel, die zu keiner Position der Liste gehören (z. B. Delle, Trage klemmt).</div><textarea id="fz" rows="2" oninput="FZD=this.value" placeholder="Was ist defekt oder beschädigt?">${esc(FZD)}</textarea><div class="bar"><button onclick="addFehler()">Fehler melden</button></div>`
+    +(FL.length?'<ul>'+FL.map(f=>`<li>${esc(f.text)} <span class="hint">· ${esc(f.gemeldet_von)}, ${esc(f.erstellt.slice(0,16).replace('T',' '))} · ${esc(f.status)}</span></li>`).join('')+'</ul>':'')+'</div>';
   if(!closed)h+=`<div class="bar"><button class="pri" onclick="finish()">Check abschließen → Nachfüllliste</button><span class="muted">${S.tops.filter(x=>{const k=claimOf(x.id);return k&&k.state==='fertig';}).length} von ${S.tops.length} Bereichen abgezeichnet</span></div>`;
   $('#app').innerHTML=h;
 }
@@ -205,6 +208,10 @@ async function finish(){
   const n=myName();if(!n)return;
   await api('/api/check/'+ID+'/finish',{bearbeiter:n});location.href='/check/'+ID+'/nachfuellen';
 }
+let FL=[],FZD='';
+async function loadFehler(){try{FL=(await api('/api/check/'+ID+'/fehler')).fehler;}catch(e){}}
+async function addFehler(){const t=($('#fz').value||'').trim();if(!t)return alert('Bitte den Fehler beschreiben.');
+  try{await api('/api/check/'+ID+'/fehler',{text:t});FZD='';await loadFehler();toast('Fehler gemeldet');render();}catch(e){alert(e.message);}}
 async function reopen(){await api('/api/check/'+ID+'/reopen',{});load();}
 load();setInterval(poll,3000);
 </script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · <a href="/version">Version {{ ver.version }}</a> · Build {{ ver.build }} · <a href="/version">Changelog</a></footer></body></html>"""
@@ -246,6 +253,36 @@ async function act(item,status){
 }
 function copy(liste){const c=D.check;const t=D.lines.filter(l=>l.liste===liste&&l.rest>0).map(l=>l.rest+' × '+l.name).join('\\n');
   navigator.clipboard.writeText((liste==='Allgemein'?'Bestellung Materiallager':'Fehlmeldung Medikamente')+' – '+c.kennzeichen+' – '+c.datum+'\\n'+t).then(()=>toast('Kopiert'));}
+load();
+</script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · <a href="/version">Version {{ ver.version }}</a> · Build {{ ver.build }} · <a href="/version">Changelog</a></footer></body></html>"""
+
+FEHLER_PAGE = HEAD + """
+<h1>Fehlerübersicht</h1>
+<p class="muted">Defekte und Mängel aus den Checks sowie gemeldete Fehler am Fahrzeug – zum Ansprechen oder für eine Meldung im QM-System.</p>
+<div id="app" class="muted">Lade …</div>
+{% raw %}<script>
+""" + COMMON_JS + """
+let L=[],fArt={defekt:1,fahrzeug:1,fehlt:0,zu_wenig:0,abgelaufen:0},fSt={offen:1,angesprochen:1,erledigt:0},fQm=0;
+const AN={defekt:'Defekt',fahrzeug:'Fahrzeug',fehlt:'Fehlt',zu_wenig:'Zu wenig',abgelaufen:'Abgelaufen'},SN={offen:'Offen',angesprochen:'Angesprochen',erledigt:'Erledigt'};
+async function load(){L=(await api('/api/fehler')).fehler;render();showWho();}
+const vis=()=>L.filter(l=>fArt[l.art]&&fSt[l.status]&&(!fQm||!l.qm));
+function render(){
+  const v=vis();
+  let h='<div class="card noprint"><b>Art:</b> '+Object.keys(AN).map(k=>`<button class="${fArt[k]?'sel':''}" onclick="fArt.${k}=${fArt[k]?0:1};render()">${AN[k]} (${L.filter(l=>l.art===k).length})</button>`).join(' ')
+   +'<br><b>Status:</b> '+Object.keys(SN).map(k=>`<button class="${fSt[k]?'sel':''}" onclick="fSt.${k}=${fSt[k]?0:1};render()">${SN[k]} (${L.filter(l=>l.status===k).length})</button>`).join(' ')
+   +` <button class="${fQm?'sel':''}" onclick="fQm=${fQm?0:1};render()">Nur ohne QM-Ticket (${L.filter(l=>!l.qm).length})</button>`+' <button onclick="window.print()">Drucken</button> <button onclick="csv()">Als CSV</button></div>';
+  h+='<div class="card">'+(v.length?'<table><tr><th>Fahrzeug</th><th>Fehler</th><th>Gemeldet</th><th>Status</th><th>QM-Ticket</th></tr>'+v.map(l=>`<tr><td><b>${esc(l.rufname)}</b><div class="hint">${esc(l.kennzeichen)}${l.wache?' · '+esc(l.wache):''}</div></td>`
+   +`<td><span class="badge ${l.art==='defekt'||l.art==='fahrzeug'?'b-bad':''}">${AN[l.art]}</span> <b>${esc(l.titel)}</b><div class="hint">${esc(l.ort)}${l.ort&&l.text?' · ':''}${esc(l.text)}</div></td>`
+   +`<td class="hint">${esc(l.datum)}<br>${esc(l.von)}</td>`
+   +`<td><select class="noprint" onchange="setSt('${l.key}',this.value)">${Object.keys(SN).map(k=>`<option value="${k}" ${l.status===k?'selected':''}>${SN[k]}</option>`).join('')}</select><span class="print-only">${SN[l.status]}</span>${l.status_von?`<div class="hint">${esc(l.status_von)}, ${esc(l.status_am)}</div>`:''}</td>`
+   +`<td><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" style="width:26px;min-height:26px" ${l.qm?'checked':''} onchange="setQm('${l.key}',this.checked)">geschrieben</label>${l.qm_von?`<div class="hint">${esc(l.qm_von)}, ${esc(l.qm_am)}</div>`:''}</td></tr>`).join('')+'</table>':'<div class="muted">Keine Einträge.</div>')+'</div>';
+  $('#app').innerHTML=h;
+}
+async function setSt(k,s){try{await api('/api/fehler/status',{key:k,status:s});await load();}catch(e){alert(e.message);}}
+async function setQm(k,v){try{await api('/api/fehler/qm',{key:k,qm:v});await load();}catch(e){alert(e.message);}}
+function csv(){const q=s=>'"'+String(s==null?'':s).replace(/"/g,'""')+'"';
+  const r=[['Rufname','Kennzeichen','Wache','Art','Fehler','Ort','Hinweis','Datum','Gemeldet von','Status','QM-Ticket']].concat(vis().map(l=>[l.rufname,l.kennzeichen,l.wache,AN[l.art],l.titel,l.ort,l.text,l.datum,l.von,SN[l.status],l.qm?'ja':'nein']));
+  const b=new Blob(['\\ufeff'+r.map(x=>x.map(q).join(';')).join('\\n')],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='fehler.csv';a.click();}
 load();
 </script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · <a href="/version">Version {{ ver.version }}</a> · Build {{ ver.build }} · <a href="/version">Changelog</a></footer></body></html>"""
 

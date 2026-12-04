@@ -9,9 +9,11 @@ import seed
 import version
 from admin_page import ADMIN_PAGE
 from pages import HEAD as PAGE_HEAD
-from pages import BESTELLUNG_PAGE, CHECK_PAGE, HOME_PAGE, NACHFUELLEN_PAGE
+from pages import BESTELLUNG_PAGE, CHECK_PAGE, FEHLER_PAGE, HOME_PAGE, NACHFUELLEN_PAGE
 
 DB_PATH = os.environ.get("DB_PATH", "/data/check.db")
+# Artikel aus seed.py nur auf ausdrücklichen Wunsch einspielen (Standard: nur die Behälter-Struktur)
+SEED_ARTIKEL = os.environ.get("SEED_ARTIKEL", "0") == "1"
 app = Flask(__name__)
 app.json.sort_keys = False
 
@@ -47,6 +49,10 @@ CREATE TABLE IF NOT EXISTS claim(check_id INTEGER, container_id INTEGER, bearbei
   PRIMARY KEY(check_id, container_id));
 CREATE TABLE IF NOT EXISTS refill(check_id INTEGER, item_id INTEGER, menge INTEGER DEFAULT 0, status TEXT DEFAULT 'offen',
   bestellt INTEGER DEFAULT 0, bearbeiter TEXT, updated_at TEXT, PRIMARY KEY(check_id, item_id));
+CREATE TABLE IF NOT EXISTS fehler(id INTEGER PRIMARY KEY, check_id INTEGER, kennzeichen TEXT, rufname TEXT, wache_id INTEGER,
+  text TEXT, gemeldet_von TEXT, erstellt TEXT, status TEXT DEFAULT 'offen', status_von TEXT, status_am TEXT, qm INTEGER DEFAULT 0, qm_von TEXT, qm_am TEXT);
+CREATE TABLE IF NOT EXISTS fehler_status(check_id INTEGER, item_id INTEGER, status TEXT DEFAULT 'offen', status_von TEXT,
+  status_am TEXT, qm INTEGER DEFAULT 0, qm_von TEXT, qm_am TEXT, PRIMARY KEY(check_id, item_id));
 """
 
 
@@ -150,7 +156,7 @@ def init_db():
                     "INSERT INTO container(template_id,parent_id,name,art,mobil,standort,sort) VALUES(?,?,?,?,?,?,?)",
                     (tid, parent, parts[d - 1], art, mobil, stand, len(cmap)))
                 cmap[sub] = cur.lastrowid
-        for n, it in enumerate(items):
+        for n, it in enumerate(items if SEED_ARTIKEL else []):
             r = con.execute("SELECT id FROM artikel WHERE name=?", (it["name"],)).fetchone()
             if r:
                 aid = r[0]
@@ -487,6 +493,101 @@ def api_ordered():
     d = request.get_json(force=True)
     for cid, iid in d.get("keys", []):
         ex("UPDATE refill SET bestellt=1 WHERE check_id=? AND item_id=?", (cid, iid))
+    return jsonify(ok=True)
+
+
+# ------------------------------------------------------------------ API: Fehlerübersicht
+
+FEHLER_STATUS = ("offen", "angesprochen", "erledigt")
+MANGEL_ARTEN = ("defekt", "fehlt", "zu_wenig", "abgelaufen")
+
+
+@app.route("/fehler")
+def fehler_page():
+    return render_template_string(FEHLER_PAGE)
+
+
+@app.post("/api/check/<int:cid>/fehler")
+def api_fehler_add(cid):
+    c = get_check(cid)
+    t = (request.get_json(force=True).get("text") or "").strip()
+    if not t:
+        return jsonify(error="Bitte den Fehler beschreiben."), 400
+    ex("INSERT INTO fehler(check_id,kennzeichen,rufname,wache_id,text,gemeldet_von,erstellt) VALUES(?,?,?,?,?,?,?)",
+       (cid, c["kennzeichen"], c["rufname"], c["wache_id"], t, auth_name(), now()))
+    return jsonify(ok=True)
+
+
+@app.get("/api/check/<int:cid>/fehler")
+def api_fehler_check(cid):
+    get_check(cid)
+    return jsonify(fehler=q("SELECT id, text, gemeldet_von, erstellt, status FROM fehler WHERE check_id=? ORDER BY id", (cid,)))
+
+
+@app.get("/api/fehler")
+def api_fehler():
+    out = []
+    for f in q("SELECT f.*, w.name AS wache FROM fehler f LEFT JOIN wache w ON w.id=f.wache_id ORDER BY f.id DESC"):
+        out.append(dict(key="f:%d" % f["id"], art="fahrzeug", titel="Fehler am Fahrzeug", text=f["text"], ort="",
+                        kennzeichen=f["kennzeichen"], rufname=f["rufname"], wache=f["wache"] or "", check_id=f["check_id"],
+                        von=f["gemeldet_von"], datum=(f["erstellt"] or "")[:10], status=f["status"] or "offen",
+                        status_von=f["status_von"] or "", status_am=(f["status_am"] or "")[:16],
+                        qm=bool(f["qm"]), qm_von=f["qm_von"] or "", qm_am=(f["qm_am"] or "")[:16]))
+    cmaps = {}
+    rows = q("SELECT r.*, c.kennzeichen, c.rufname, c.datum, c.template_id, w.name AS wache, i.container_id, a.name, "
+             "s.status AS fstatus, s.status_von, s.status_am, s.qm, s.qm_von, s.qm_am FROM result r JOIN chk c ON c.id=r.check_id "
+             "JOIN item i ON i.id=r.item_id JOIN artikel a ON a.id=i.artikel_id LEFT JOIN wache w ON w.id=c.wache_id "
+             "LEFT JOIN fehler_status s ON s.check_id=r.check_id AND s.item_id=r.item_id "
+             "WHERE r.status IN ('defekt','fehlt','zu_wenig','abgelaufen') ORDER BY r.check_id DESC")
+    for r in rows:
+        cm = cmaps.setdefault(r["template_id"], container_map(r["template_id"]))
+        extra = []
+        if r["status"] == "zu_wenig" and r["ist"] is not None:
+            extra.append("vorhanden: %s" % r["ist"])
+        if r["verfall_datum"]:
+            extra.append("Verfall %s" % r["verfall_datum"])
+        if r["bemerkung"]:
+            extra.append("„%s“" % r["bemerkung"])
+        out.append(dict(key="c:%d:%d" % (r["check_id"], r["item_id"]), art=r["status"], titel=r["name"], text=" · ".join(extra),
+                        ort=" › ".join(path_of(cm, r["container_id"])) if r["container_id"] in cm else "",
+                        kennzeichen=r["kennzeichen"], rufname=r["rufname"], wache=r["wache"] or "", check_id=r["check_id"],
+                        von=r["bearbeiter"] or "", datum=r["datum"] or "", status=r["fstatus"] or "offen",
+                        status_von=r["status_von"] or "", status_am=(r["status_am"] or "")[:16],
+                        qm=bool(r["qm"]), qm_von=r["qm_von"] or "", qm_am=(r["qm_am"] or "")[:16]))
+    return jsonify(fehler=out)
+
+
+def fehler_update(key, **felder):
+    """Setzt Felder (status/qm samt Bearbeiter und Zeit) an einem freien Fehler oder einem Checklisten-Mangel."""
+    p = str(key or "").split(":")
+    sets = ", ".join("%s=?" % k for k in felder)
+    vals = list(felder.values())
+    if p[0] == "f" and len(p) == 2 and p[1].isdigit():
+        ex("UPDATE fehler SET %s WHERE id=?" % sets, vals + [int(p[1])])
+    elif p[0] == "c" and len(p) == 3 and p[1].isdigit() and p[2].isdigit():
+        ex("INSERT OR IGNORE INTO fehler_status(check_id,item_id) VALUES(?,?)", (int(p[1]), int(p[2])))
+        ex("UPDATE fehler_status SET %s WHERE check_id=? AND item_id=?" % sets, vals + [int(p[1]), int(p[2])])
+    else:
+        return False
+    return True
+
+
+@app.post("/api/fehler/status")
+def api_fehler_status():
+    d = request.get_json(force=True)
+    if d.get("status") not in FEHLER_STATUS:
+        return jsonify(error="Unbekannter Status"), 400
+    if not fehler_update(d.get("key"), status=d["status"], status_von=auth_name(), status_am=now()):
+        return jsonify(error="Unbekannter Eintrag"), 400
+    return jsonify(ok=True)
+
+
+@app.post("/api/fehler/qm")
+def api_fehler_qm():
+    d = request.get_json(force=True)
+    on = 1 if d.get("qm") else 0
+    if not fehler_update(d.get("key"), qm=on, qm_von=auth_name() if on else "", qm_am=now() if on else ""):
+        return jsonify(error="Unbekannter Eintrag"), 400
     return jsonify(ok=True)
 
 
@@ -884,6 +985,20 @@ def api_artikel_del(aid):
     ex("UPDATE item SET aktiv=0 WHERE artikel_id=?", (aid,))
     return jsonify(ok=True)
 
+
+
+@app.post("/api/admin/artikel-alle-entfernen")
+def api_artikel_alle():
+    d = request.get_json(force=True) or {}
+    if d.get("bestaetigung") != "ALLE ARTIKEL ENTFERNEN":
+        return jsonify(error="Bestätigung fehlt."), 400
+    con = db()
+    # Positionen mit erfassten Ergebnissen/Nachfüllungen nur deaktivieren, alle anderen löschen
+    con.execute("UPDATE item SET aktiv=0")
+    con.execute("DELETE FROM item WHERE id NOT IN (SELECT item_id FROM result) AND id NOT IN (SELECT item_id FROM refill)")
+    con.execute("DELETE FROM artikel WHERE id NOT IN (SELECT artikel_id FROM item)")
+    con.commit()
+    return jsonify(ok=True)
 
 
 def set_setting(key, value):

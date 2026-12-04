@@ -2,6 +2,13 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.10.1 – 2026-12-04
+- Neue Fehlerübersicht für alle angemeldeten Benutzer: Defekte und Mängel aus den Checks plus gemeldete Fehler am Fahrzeug, filterbar nach Art, Status und „ohne QM-Ticket“
+- Status offen / angesprochen / erledigt und Haken „QM-Ticket geschrieben“ (mit Name und Zeit), Druck und CSV-Export
+- Auf der Check-Seite können Fehler am Fahrzeug frei gemeldet werden (unabhängig von Artikeln)
+- Alle Artikel entfernt: neue Installationen starten ohne Artikel, nur mit der Behältnis-Struktur
+- Neu unter System: „Alle Artikel entfernen“ (mit Bestätigung) für bestehende Installationen; Behältnisse, Baureihen und Fahrzeuge bleiben erhalten
+
 ## 0.10.0 – 2026-12-04
 - Baureihen: pro Baureihe (Ausbauer) eigene Soll-Liste mit eigener Aufteilung des Fahrzeugraums; Baureihe wird am Kennzeichen hinterlegt, auch bei Ersatzfahrzeugen
 - Behältnisse und Unterfächer in der Konfiguration selbst anlegen, benennen, verschieben und löschen
