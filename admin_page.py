@@ -350,8 +350,8 @@ function vKat(){
 }
 function vNachl(){
   return `<div class="card"><h2 style="margin-top:0">Nachfülllisten</h2><p class="muted">Beim Nachfüllen eines Checks und in der Bestellung wird jede Liste getrennt geführt. <b>Entnahme aus</b> sagt, wo das Material geholt wird. Der <b>Titel der Bestellung</b> steht als Überschrift auf der Bestellseite und beim „Als Text kopieren“. Welche Kategorie zu welcher Liste gehört, stellst du unter Kategorien ein.</p>
-   <div class="lrow muted" style="font-size:.85em"><span style="width:200px">Name der Liste</span><span style="width:190px">Entnahme aus</span><span class="grow">Titel der Bestellung</span><span class="num">Kategorien</span><span style="width:124px;text-align:center">Ordnen / Löschen</span></div>
-   ${A.nachlisten.map((l,ix,arr)=>`<div class="lrow"><input style="width:200px" value="${esc(l.name)}" onchange="nlP(${l.id},{name:this.value})" aria-label="Name"><input style="width:190px" value="${esc(l.entnahme)}" placeholder="z. B. Materiallager" onchange="nlP(${l.id},{entnahme:this.value})" aria-label="Entnahme aus"><input class="grow" value="${esc(l.titel)}" onchange="nlP(${l.id},{titel:this.value})" aria-label="Titel der Bestellung"><span class="muted num">${l.n}</span><button class="small" ${ix===0?'disabled':''} onclick="moveSort('nachliste',${l.id},-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="moveSort('nachliste',${l.id},1)" title="nach unten">▼</button><button class="small" onclick="nlDel(${l.id})" title="Liste löschen">✕</button></div>`).join('')}
+   <div class="lrow muted" style="font-size:.85em"><span style="width:160px">Name der Liste</span><span style="width:150px">Entnahme aus</span><span style="width:200px">E-Mail an (Resteliste)</span><span class="grow">Titel der Bestellung</span><span class="num">Kategorien</span><span style="width:124px;text-align:center">Ordnen / Löschen</span></div>
+   ${A.nachlisten.map((l,ix,arr)=>`<div class="lrow"><input style="width:160px" value="${esc(l.name)}" onchange="nlP(${l.id},{name:this.value})" aria-label="Name"><input style="width:150px" value="${esc(l.entnahme)}" placeholder="z. B. Materiallager" onchange="nlP(${l.id},{entnahme:this.value})" aria-label="Entnahme aus"><input style="width:200px" value="${esc(l.mail_an||'')}" placeholder="name@domain.de; weitere" onchange="nlP(${l.id},{mail_an:this.value})" aria-label="E-Mail-Empfänger"><input class="grow" value="${esc(l.titel)}" onchange="nlP(${l.id},{titel:this.value})" aria-label="Titel der Bestellung"><span class="muted num">${l.n}</span><button class="small" ${ix===0?'disabled':''} onclick="moveSort('nachliste',${l.id},-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="moveSort('nachliste',${l.id},1)" title="nach unten">▼</button><button class="small" onclick="nlDel(${l.id})" title="Liste löschen">✕</button></div>`).join('')}
    <div class="bar" style="margin-top:12px"><input id="nl_n" placeholder="Neue Liste, z. B. Sauerstofflager" style="max-width:260px"><input id="nl_e" placeholder="Entnahme aus" style="max-width:200px"><button onclick="nlAdd()">Hinzufügen</button></div></div>`;
 }
 const nlP=(id,p)=>wrap(api('/api/admin/nachliste/'+id,p,'PATCH'));
@@ -363,9 +363,27 @@ function vSys(){
    <p class="muted" style="margin-bottom:0">Gilt für den <b>Monatscheck</b>.</p></div>
    <div class="card"><h2 style="margin-top:0">Verfallsvorlauf Quartalscheck</h2><label>Monate (3 = Artikel, die in den nächsten drei Monaten ablaufen, werden als „abgelaufen“ erfasst)</label>
    <input type="number" min="0" max="12" value="${A.verfall_vorlauf_quartal}" style="max-width:120px" onchange="api('/api/admin/setting',{key:'verfall_vorlauf_quartal',value:this.value}).then(()=>toast('Gespeichert'))"></div>
+   ${smtpCard()}
    <div class="card"><h2 style="margin-top:0">Alle Artikel entfernen</h2><p class="muted">Entfernt alle Artikel samt Soll-Mengen aus sämtlichen Baureihen. Behältnisse, Baureihen, Fahrzeuge, Kategorien und Wachen bleiben erhalten. Bereits erfasste Checks bleiben lesbar.</p>
    <button class="btn" style="background:#b3261e;color:#fff" onclick="delAllArt()">Alle Artikel entfernen …</button></div>`;
 }
+
+function smtpCard(){
+  const m=A.smtp;if(!m)return '<div class="card"><h2 style="margin-top:0">E-Mail-Versand (SMTP)</h2><p class="muted" style="margin-bottom:0">Nur für Administratoren sichtbar.</p></div>';
+  return `<div class="card"><h2 style="margin-top:0">E-Mail-Versand (SMTP)</h2>
+   <p class="muted">Damit sendet die App die Resteliste als PDF an die Empfänger der Nachfüllliste (Konfiguration › Nachfülllisten). Das Passwort wird in der Datenbank der App gespeichert.</p>
+   <div class="lrow"><span style="width:150px">Server</span><input id="sm_h" class="grow" value="${esc(m.host)}" placeholder="z. B. smtp.office365.com"></div>
+   <div class="lrow"><span style="width:150px">Port</span><input id="sm_p" type="number" style="width:110px" value="${esc(m.port)}"><select id="sm_s" style="width:320px"><option value="starttls" ${m.sec==='starttls'?'selected':''}>STARTTLS (meist Port 587)</option><option value="ssl" ${m.sec==='ssl'?'selected':''}>SSL/TLS (meist Port 465)</option><option value="none" ${m.sec==='none'?'selected':''}>Unverschlüsselt (nur internes Relay)</option></select></div>
+   <div class="lrow"><span style="width:150px">Benutzername</span><input id="sm_u" class="grow" value="${esc(m.user)}" placeholder="leer = ohne Anmeldung" autocomplete="off"></div>
+   <div class="lrow"><span style="width:150px">Passwort</span><input id="sm_w" type="password" class="grow" placeholder="${m.pw_gesetzt?'gespeichert – leer lassen, um es zu behalten':'Passwort'}" autocomplete="new-password"></div>
+   <div class="lrow"><span style="width:150px">Absenderadresse</span><input id="sm_v" class="grow" value="${esc(m.von)}" placeholder="z. B. fahrzeugcheck@domain.de"></div>
+   <div class="lrow"><span style="width:150px">Absendername</span><input id="sm_n" class="grow" value="${esc(m.name)}"></div>
+   <div class="bar" style="margin-top:12px"><button class="pri" onclick="smtpSave()">Speichern</button>${m.pw_gesetzt?'<button onclick="smtpSave(true)">Passwort entfernen</button>':''}</div>
+   <h3>Testmail</h3><div class="bar"><input id="sm_t" style="max-width:300px" placeholder="Empfängeradresse" value=""><button onclick="smtpTest()">Testmail senden</button></div></div>`;
+}
+function smtpSave(clr){return wrap(api('/api/admin/smtp',{host:$('#sm_h').value,port:$('#sm_p').value,sec:$('#sm_s').value,user:$('#sm_u').value,pw:$('#sm_w').value,pw_clear:!!clr,von:$('#sm_v').value,name:$('#sm_n').value}));}
+async function smtpTest(){const a=($('#sm_t').value||'').trim();if(!a)return alert('Bitte eine Empfängeradresse eingeben.');
+  try{await api('/api/admin/smtp',{host:$('#sm_h').value,port:$('#sm_p').value,sec:$('#sm_s').value,user:$('#sm_u').value,pw:$('#sm_w').value,von:$('#sm_v').value,name:$('#sm_n').value});await api('/api/admin/smtp-test',{an:a});alert('Testmail wurde gesendet an '+a+'.');await reload();}catch(e){alert(e.message);}}
 
 /* ---------------- Aktionen ---------------- */
 async function delAllArt(){const t=prompt('Alle Artikel werden entfernt. Zur Bestätigung bitte exakt eingeben:\\nALLE ARTIKEL ENTFERNEN');if(t===null)return;wrap(api('/api/admin/artikel-alle-entfernen',{bestaetigung:t}));}

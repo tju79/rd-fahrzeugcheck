@@ -105,10 +105,12 @@ def register(app, q, q1, ex, db, get_setting, set_setting):
         return {"me": public(current()) or {"rolle": "", "name": "", "rolle_name": ""}}
 
     def need_for(path, method):
-        if path.startswith("/api/admin/benutzer"):
+        if path.startswith(("/api/admin/benutzer", "/api/admin/smtp")):
             return "admin"
         if path.startswith(("/admin", "/api/admin", "/bestellung", "/api/bestellung")):
             return "leitung"
+        if method == "DELETE" and re.fullmatch(r"/api/check/\d+", path):
+            return "admin"
         if re.fullmatch(r"/api/check/\d+/reopen", path):
             return "leitung"
         return "pruefer"

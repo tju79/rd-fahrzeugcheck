@@ -107,8 +107,13 @@ async function init(){
   $('#wache').innerHTML='<option value="">– bitte wählen –</option>'+s.wachen.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('');
   $('#typ').onchange=fillFz;fillFz();
   $('#name').value=ME.name;$('#name').readOnly=true;
-  $('#list').innerHTML=s.checks.length?'<table><tr><th>Datum</th><th>Art</th><th>Fahrzeug</th><th>Wache</th><th>Mitarbeiter</th><th>Typ</th><th>Status</th><th></th></tr>'+s.checks.map(c=>`<tr><td>${esc(c.datum)}</td><td>${c.art==='quartal'?'<span class="badge b-warn">Quartal</span>':'Monat'}</td><td>${esc(c.rufname)} · ${esc(c.kennzeichen)}</td><td>${esc(c.wache)}</td><td>${esc((c.mitarbeiter||[]).join(', '))}${c.abgeschlossen_von?`<div class="hint">abgeschlossen: ${esc(c.abgeschlossen_von)}</div>`:''}</td><td>${esc((s.typen_kurz[c.typ]||c.typ))}</td><td><span class="badge ${c.status==='offen'?'b-warn':'b-ok'}">${c.status}</span></td><td><a href="/check/${c.id}">${c.status==='offen'?'weiter':'ansehen'}</a> · <a href="/check/${c.id}/nachfuellen">Nachfüllen</a></td></tr>`).join('')+'</table>':'Noch keine Checks.';
+  $('#list').innerHTML=s.checks.length?'<table><tr><th>Datum</th><th>Art</th><th>Fahrzeug</th><th>Wache</th><th>Mitarbeiter</th><th>Typ</th><th>Status</th><th></th></tr>'+s.checks.map(c=>`<tr><td>${esc(c.datum)}</td><td>${c.art==='quartal'?'<span class="badge b-warn">Quartal</span>':'Monat'}</td><td>${esc(c.rufname)} · ${esc(c.kennzeichen)}</td><td>${esc(c.wache)}</td><td>${esc((c.mitarbeiter||[]).join(', '))}${c.abgeschlossen_von?`<div class="hint">abgeschlossen: ${esc(c.abgeschlossen_von)}</div>`:''}</td><td>${esc((s.typen_kurz[c.typ]||c.typ))}</td><td><span class="badge ${c.status==='offen'?'b-warn':'b-ok'}">${c.status}</span></td><td><a href="/check/${c.id}">${c.status==='offen'?'weiter':'ansehen'}</a> · <a href="/check/${c.id}/nachfuellen">Nachfüllen</a>${ME.rolle==='admin'?` · <a href="#" class="noprint" style="color:#b3261e" onclick="delCheck(${c.id},'${esc(c.kennzeichen)}','${c.status}');return false">löschen</a>`:''}</td></tr>`).join('')+'</table>':'Noch keine Checks.';
   showWho();
+}
+async function delCheck(id,kz,st){
+  const t=prompt('Check endgültig löschen?\\nAlle Ergebnisse, Auffüllungen und dazu gemeldete Fehler (inkl. QM-Haken) gehen verloren. Das lässt sich nicht rückgängig machen.\\n\\nZur Bestätigung das Kennzeichen eingeben: '+kz);
+  if(t===null)return;if(t.trim().toUpperCase()!==kz.toUpperCase())return alert('Kennzeichen stimmt nicht – nichts gelöscht.');
+  try{await api('/api/check/'+id,undefined,'DELETE');toast('Check gelöscht');init();}catch(e){alert(e.message);}
 }
 async function start(){
   const n=$('#name').value.trim();if(n)localStorage.setItem('rd_name',n);
@@ -187,6 +192,7 @@ function render(){
   h+='</div>';
   h+=`<div class="card noprint"><h2 style="margin-top:0">Fehler am Fahrzeug melden</h2><div class="hint">Für Schäden oder Mängel, die zu keiner Position der Liste gehören (z. B. Delle, Trage klemmt).</div><textarea id="fz" rows="2" oninput="FZD=this.value" placeholder="Was ist defekt oder beschädigt?">${esc(FZD)}</textarea><div class="bar"><button onclick="addFehler()">Fehler melden</button></div>`
     +(FL.length?'<ul>'+FL.map(f=>`<li>${esc(f.text)} <span class="hint">· ${esc(f.gemeldet_von)}, ${esc(f.erstellt.slice(0,16).replace('T',' '))} · ${esc(f.status)}</span></li>`).join('')+'</ul>':'')+'</div>';
+  if(ME.rolle==='admin')h+=`<div class="bar noprint"><button style="background:#b3261e;color:#fff" onclick="delThis()">Check löschen …</button><span class="muted">Nur Administrator. Löscht den Check endgültig.</span></div>`;
   if(!closed)h+=`<div class="bar"><button class="pri" onclick="finish()">Check abschließen → Nachfüllliste</button><span class="muted">${S.tops.filter(x=>{const k=claimOf(x.id);return k&&k.state==='fertig';}).length} von ${S.tops.length} Bereichen abgezeichnet</span></div>`;
   $('#app').innerHTML=h;
 }
@@ -219,6 +225,11 @@ async function loadFehler(){try{FL=(await api('/api/check/'+ID+'/fehler')).fehle
 async function addFehler(){const t=($('#fz').value||'').trim();if(!t)return alert('Bitte den Fehler beschreiben.');
   try{await api('/api/check/'+ID+'/fehler',{text:t});FZD='';await loadFehler();toast('Fehler gemeldet');render();}catch(e){alert(e.message);}}
 async function reopen(){await api('/api/check/'+ID+'/reopen',{});load();}
+async function delThis(){const kz=S.check.kennzeichen;
+  const t=prompt('Check endgültig löschen?\\nAlle Ergebnisse, Auffüllungen und dazu gemeldete Fehler (inkl. QM-Haken) gehen verloren. Das lässt sich nicht rückgängig machen.\\n\\nZur Bestätigung das Kennzeichen eingeben: '+kz);
+  if(t===null)return;if(t.trim().toUpperCase()!==kz.toUpperCase())return alert('Kennzeichen stimmt nicht – nichts gelöscht.');
+  try{await api('/api/check/'+ID,undefined,'DELETE');location.href='/';}catch(e){alert(e.message);}
+}
 load();setInterval(poll,3000);
 </script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · <a href="/version">Version {{ ver.version }}</a> · Build {{ ver.build }} · <a href="/version">Changelog</a></footer></body></html>"""
 
@@ -253,7 +264,7 @@ function render(){
     const liste=LI.name,tit=esc(LI.titel||LI.name),ls=miss.filter(l=>l.liste===liste);
     h+=`<div class="card"><h3 style="margin-top:0">${tit} – für Fahrzeug ${esc(c.kennzeichen)}</h3>`;
     if(c.status==='offen'&&ls.length)h+='<div class="hint">Check noch nicht abgeschlossen – die Mengen können sich noch ändern.</div>';
-    h+=ls.length?'<table><tr><th>Material</th><th>Menge</th></tr>'+ls.map(l=>`<tr><td>${esc(l.name)}</td><td>${l.rest}</td></tr>`).join('')+'</table><p class="noprint"><a href="/check/'+ID+'/resteliste?liste='+LI.id+'" target="_blank"><button>Druckansicht</button></a> <a href="/check/'+ID+'/resteliste.pdf?liste='+LI.id+'" target="_blank"><button>PDF</button></a> <button onclick="copy('+LI.id+')">Als Text kopieren</button></p>'+ordBar(LI,ls):'<div class="muted">Nichts zu bestellen (oder noch nicht bearbeitet).</div>';
+    h+=ls.length?'<table><tr><th>Material</th><th>Menge</th></tr>'+ls.map(l=>`<tr><td>${esc(l.name)}</td><td>${l.rest}</td></tr>`).join('')+'</table><p class="noprint"><a href="/check/'+ID+'/resteliste?liste='+LI.id+'" target="_blank"><button>Druckansicht</button></a> <a href="/check/'+ID+'/resteliste.pdf?liste='+LI.id+'" target="_blank"><button>PDF</button></a> <button onclick="copy('+LI.id+')">Als Text kopieren</button>'+(D.mail_ok&&LI.mail_an?' <button onclick="mailIt('+LI.id+')">Per E-Mail senden</button>':'')+'</p>'+ordBar(LI,ls):'<div class="muted">Nichts zu bestellen (oder noch nicht bearbeitet).</div>';
     h+='</div>';
   }
   $('#app').innerHTML=h;
@@ -262,6 +273,12 @@ function ordBar(LI,ls){
   const all=ls.every(l=>l.bestellt),any=ls.some(l=>l.bestellt),o=ls.find(l=>l.bestellt_von);
   if(all)return '<div class="bar noprint"><span class="badge b-ok">weitergegeben / bestellt</span><span class="muted">'+(o?'von '+esc(o.bestellt_von)+' am '+esc((o.bestellt_am||'').slice(0,16).replace('T',' ')):'')+'</span><button class="small" onclick="ord('+LI.id+',true)">Zurücknehmen</button></div>';
   return '<div class="bar noprint">'+(any?'<span class="muted">Teilweise weitergegeben – neue Positionen sind noch offen.</span>':'')+'<button class="good" onclick="ord('+LI.id+',false)">Resteliste weitergegeben / bestellt</button></div>';
+}
+async function mailIt(id){
+  const LI=D.listen.find(x=>x.id===id),n=myName();if(!n)return;
+  const op=D.lines.filter(l=>l.liste===LI.name&&l.refill_status==='offen').length;
+  if(!confirm('Resteliste als PDF an '+LI.mail_an+' senden?'+(op?'\\n\\nAchtung: '+op+' Positionen sind noch nicht bearbeitet und stehen nicht in der Liste.':'')+'\\n\\nDanach gilt sie als weitergegeben.'))return;
+  try{await api('/api/check/'+ID+'/resteliste/mail',{liste:id});toast('E-Mail gesendet');load();}catch(e){alert(e.message);}
 }
 async function ord(id,undo){
   const LI=D.listen.find(x=>x.id===id),n=myName();if(!n)return;

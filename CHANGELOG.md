@@ -2,6 +2,12 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.14.0 – 2026-12-04
+- E-Mail-Versand (SMTP): Administratoren hinterlegen unter Konfiguration › Einstellungen Server, Port, Verschlüsselung, Anmeldung und Absender und können eine Testmail senden. Je Nachfüllliste lassen sich Empfänger eintragen (Konfiguration › Nachfülllisten). Auf der Nachfüllseite sendet „Per E-Mail senden“ die Resteliste als PDF an diese Empfänger und markiert sie als weitergegeben. Das Passwort wird nicht angezeigt und nur Administratoren können die Mail-Einstellungen ändern
+
+## 0.13.2 – 2026-12-04
+- Administrator kann Checks endgültig löschen („löschen“ in der Liste der letzten Checks und „Check löschen“ im Check). Bestätigung durch Eingabe des Kennzeichens; gelöscht werden Ergebnisse, Auffüllungen, Bereichs-Übernahmen und die zum Check gemeldeten Fehler samt QM-Haken. Andere Rollen haben diese Funktion nicht
+
 ## 0.13.1 – 2026-12-04
 - Konfigurationsmenü neu geordnet: Fahrzeuge (Typen, Baureihen & Soll-Listen, Regel-/Ersatzfahrzeuge), Soll-Liste (Fahrzeugprüfung, Behältnisse, Artikel), Nachfüllen & Bestellung (Kategorien, Nachfülllisten), Organisation (Rettungswachen), System
 

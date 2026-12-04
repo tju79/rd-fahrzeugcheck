@@ -5,6 +5,7 @@ import sqlite3
 from flask import Flask, abort, g, jsonify, redirect, render_template_string, request
 
 import auth
+import mailer
 import seed
 import version
 from admin_page import ADMIN_PAGE
@@ -184,6 +185,11 @@ def init_db():
         con.commit()
     except sqlite3.OperationalError:
         pass
+    try:
+        con.execute("ALTER TABLE nachliste ADD COLUMN mail_an TEXT DEFAULT ''")
+        con.commit()
+    except sqlite3.OperationalError:
+        pass
     for col in ("bestellt_von TEXT", "bestellt_am TEXT"):
         try:
             con.execute("ALTER TABLE refill ADD COLUMN " + col)
@@ -326,7 +332,7 @@ SICHTBAR = "(id IN (SELECT artikel_id FROM item WHERE aktiv=1) OR id NOT IN (SEL
 
 
 def nachlisten():
-    return q("SELECT id, name, entnahme, titel FROM nachliste ORDER BY COALESCE(sort, 1000 + id), id")
+    return q("SELECT id, name, entnahme, titel, COALESCE(mail_an, '') AS mail_an FROM nachliste ORDER BY COALESCE(sort, 1000 + id), id")
 
 
 def kat_liste():
@@ -471,6 +477,16 @@ def api_finish(cid):
     return jsonify(ok=True)
 
 
+@app.delete("/api/check/<int:cid>")
+def api_check_delete(cid):
+    """Nur Administrator: Check samt Ergebnissen, Auffüllungen, Bereichs-Übernahmen und gemeldeten Fehlern löschen."""
+    get_check(cid)
+    for t in ("result", "claim", "refill", "fehler", "fehler_status"):
+        ex("DELETE FROM %s WHERE check_id=?" % t, (cid,))
+    ex("DELETE FROM chk WHERE id=?", (cid,))
+    return jsonify(ok=True)
+
+
 @app.post("/api/check/<int:cid>/reopen")
 def api_reopen(cid):
     get_check(cid)
@@ -539,15 +555,13 @@ def resteliste_page(cid):
     return render_template_string(RESTE_PAGE, m=meta, rows=rows)
 
 
-@app.route("/check/<int:cid>/resteliste.pdf")
-def resteliste_pdf(cid):
+def resteliste_pdf_bytes(meta, rows):
     import io
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
     from reportlab.lib.units import mm
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
-    meta, rows = resteliste(cid, request.args.get("liste", type=int) or 0)
     ss = getSampleStyleSheet()
     h1 = ParagraphStyle("h1", parent=ss["Heading1"], fontSize=18, spaceAfter=4)
     nrm = ParagraphStyle("n", parent=ss["Normal"], fontSize=11, leading=14)
@@ -581,9 +595,46 @@ def resteliste_pdf(cid):
     el.append(Spacer(1, 6 * mm))
     el.append(Paragraph("Erstellt am %s von %s · Fahrzeugcheck %s" % (esc(meta["erstellt"]), esc(meta["von"]), esc(version.VERSION)), sm))
     doc.build(el)
-    fn = "Resteliste_%s_%s.pdf" % (meta["kennzeichen"].replace(" ", "").replace("/", "-"), meta["datum"])
+    return buf.getvalue()
+
+
+def resteliste_dateiname(meta):
+    return "Resteliste_%s_%s.pdf" % (meta["kennzeichen"].replace(" ", "").replace("/", "-"), meta["datum"])
+
+
+@app.route("/check/<int:cid>/resteliste.pdf")
+def resteliste_pdf(cid):
     from flask import Response
-    return Response(buf.getvalue(), mimetype="application/pdf", headers={"Content-Disposition": 'inline; filename="%s"' % fn})
+    meta, rows = resteliste(cid, request.args.get("liste", type=int) or 0)
+    return Response(resteliste_pdf_bytes(meta, rows), mimetype="application/pdf",
+                    headers={"Content-Disposition": 'inline; filename="%s"' % resteliste_dateiname(meta)})
+
+
+@app.post("/api/check/<int:cid>/resteliste/mail")
+def api_resteliste_mail(cid):
+    """Resteliste einer Nachfüllliste als PDF an die hinterlegten Empfänger senden und als weitergegeben markieren."""
+    lid = request.get_json(force=True).get("liste") or 0
+    li = q1("SELECT * FROM nachliste WHERE id=?", (lid,))
+    if not li:
+        abort(404)
+    an, _ = mailer.parse_addrs(li["mail_an"])
+    meta, rows = resteliste(cid, lid)
+    if not rows:
+        return jsonify(error="Es gibt nichts zu bestellen."), 400
+    text = "%s\nFahrzeug: %s · %s (%s)\n%s vom %s\n\n%s\n\nGesendet von %s über den Fahrzeugcheck." % (
+        meta["titel"], meta["rufname"], meta["kennzeichen"], meta["wache"], meta["art_name"], meta["datum"],
+        "\n".join("%s × %s%s" % (r["menge"], r["name"], " (Best.-Nr. %s)" % r["bestellnr"] if r["bestellnr"] else "") for r in rows),
+        auth_name())
+    try:
+        mailer.send(smtp_cfg(), an, "%s – %s – %s" % (meta["titel"], meta["kennzeichen"], meta["datum"]), text,
+                    [(resteliste_dateiname(meta), resteliste_pdf_bytes(meta, rows), "application/pdf")])
+    except RuntimeError as e:
+        return jsonify(error=str(e)), 502
+    for ln in mangel_lines(cid):
+        if ln["liste"] == li["name"] and ln["rest"] > 0 and not ln["bestellt"]:
+            ex("UPDATE refill SET bestellt=1, bestellt_von=?, bestellt_am=? WHERE check_id=? AND item_id=?",
+               (auth_name(), now(), cid, ln["item_id"]))
+    return jsonify(ok=True, an=an)
 
 
 @app.get("/api/check/<int:cid>/mangel")
@@ -591,7 +642,7 @@ def api_mangel(cid):
     c = get_check(cid)
     cmap = container_map(c["template_id"])
     tops = [dict(id=v["id"], name=v["name"]) for v in cmap.values() if not v["parent_id"]]
-    return jsonify(check=c, lines=mangel_lines(cid), listen=nachlisten(), tops=tops,
+    return jsonify(check=c, lines=mangel_lines(cid), listen=nachlisten(), tops=tops, mail_ok=mailer.ready(smtp_cfg()),
                    art_name=CHECK_ARTEN.get(c["art"], "Monatscheck"))
 
 
@@ -774,7 +825,9 @@ def api_admin():
                    nachlisten=[dict(l, n=(q1("SELECT COUNT(*) AS n FROM kategorie WHERE liste=?", (l["name"],)) or {"n": 0})["n"]) for l in nachlisten()],
                    artikel_alle=q("SELECT id, name, kategorie, bestellnr, lieferant FROM artikel WHERE " + SICHTBAR),
                    verfall_vorlauf=int(get_setting("verfall_vorlauf", "1")),
-                   verfall_vorlauf_quartal=int(get_setting("verfall_vorlauf_quartal", "3")))
+                   verfall_vorlauf_quartal=int(get_setting("verfall_vorlauf_quartal", "3")),
+                   smtp=(lambda c: dict(host=c["host"], port=c["port"], sec=c["sec"], user=c["user"], von=c["von"], name=c["name"],
+                                        pw_gesetzt=bool(c["pw"])))(smtp_cfg()) if (g.get("user") or {}).get("rolle") == "admin" else None)
 
 
 @app.post("/api/admin/wache")
@@ -965,6 +1018,11 @@ def api_nl_patch(lid):
     l = q1("SELECT * FROM nachliste WHERE id=?", (lid,))
     if not l:
         abort(404)
+    if "mail_an" in d:
+        gut, schlecht = mailer.parse_addrs(d["mail_an"])
+        if schlecht:
+            return jsonify(error="Ungültige E-Mail-Adresse: %s" % ", ".join(schlecht)), 400
+        ex("UPDATE nachliste SET mail_an=? WHERE id=?", ("; ".join(gut), lid))
     for f in ("entnahme", "titel"):
         if f in d:
             ex("UPDATE nachliste SET %s=? WHERE id=?" % f, ((d[f] or "").strip(), lid))
@@ -993,6 +1051,47 @@ def api_nl_del(lid):
 @app.post("/api/admin/nachliste-reihenfolge")
 def api_nl_order():
     return _set_order("nachliste", [int(x) for x in (request.get_json(force=True).get("order") or [])])
+
+
+def smtp_cfg():
+    return dict(host=get_setting("smtp_host", ""), port=get_setting("smtp_port", "587"), sec=get_setting("smtp_sec", "starttls"),
+                user=get_setting("smtp_user", ""), pw=get_setting("smtp_pw", ""), von=get_setting("smtp_von", ""),
+                name=get_setting("smtp_name", "Fahrzeugcheck"))
+
+
+@app.post("/api/admin/smtp")
+def api_smtp_save():
+    d = request.get_json(force=True)
+    host = (d.get("host") or "").strip()
+    von = (d.get("von") or "").strip()
+    try:
+        port = int(d.get("port") or 587)
+    except (TypeError, ValueError):
+        return jsonify(error="Bitte eine gültige Portnummer angeben."), 400
+    sec = d.get("sec") if d.get("sec") in ("starttls", "ssl", "none") else "starttls"
+    if von and not mailer.MAIL_RE.match(von):
+        return jsonify(error="Die Absenderadresse ist ungültig."), 400
+    for k, v in (("smtp_host", host), ("smtp_port", str(port)), ("smtp_sec", sec), ("smtp_user", (d.get("user") or "").strip()),
+                 ("smtp_von", von), ("smtp_name", (d.get("name") or "").strip() or "Fahrzeugcheck")):
+        set_setting(k, v)
+    if d.get("pw_clear"):
+        set_setting("smtp_pw", "")
+    elif d.get("pw"):
+        set_setting("smtp_pw", d["pw"])
+    return jsonify(ok=True)
+
+
+@app.post("/api/admin/smtp-test")
+def api_smtp_test():
+    an, schlecht = mailer.parse_addrs((request.get_json(force=True).get("an") or ""))
+    if schlecht or not an:
+        return jsonify(error="Bitte eine gültige Empfängeradresse angeben."), 400
+    try:
+        mailer.send(smtp_cfg(), an, "Fahrzeugcheck – Testmail",
+                    "Diese Testmail bestätigt, dass der E-Mail-Versand des Fahrzeugchecks funktioniert.\n\nGesendet von %s." % auth_name())
+    except RuntimeError as e:
+        return jsonify(error=str(e)), 502
+    return jsonify(ok=True)
 
 
 @app.post("/api/admin/setting")
