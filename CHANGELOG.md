@@ -2,6 +2,9 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.15.2 – 2026-12-04
+- Artikel: Das nicht genutzte Feld „Lieferant“ entfällt in der Oberfläche (beim Anlegen und Bearbeiten). Die Stelle für die Bestellung ergibt sich aus der Nachfüllliste. Die Datenbankspalte wird beim Start entfernt
+
 ## 0.15.1 – 2026-12-04
 - Artikel: Bei „Weiterer Ort“ und in der Ortsauswahl erscheinen die Prüfbereiche der Fahrzeugprüfung (Fahrzeug, Motorraum, Elektrische Anlage …) nicht mehr als Lagerorte; nur noch Behältnisse
 

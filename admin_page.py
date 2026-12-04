@@ -80,9 +80,9 @@ function derive(){
     for(const c of t.containers)A.cmap[c.id]=c;}
   A.multi=A.templates.length>1;A.tname={};A.templates.forEach(t=>A.tname[t.template.id]=t.template.name);
   A.arts={};
-  for(const a of (A.artikel_alle||[]))A.arts[a.id]={id:a.id,name:a.name,kategorie:a.kategorie,bestellnr:a.bestellnr,lieferant:a.lieferant,items:[],types:new Set(),soll:0,verf:false};
+  for(const a of (A.artikel_alle||[]))A.arts[a.id]={id:a.id,name:a.name,kategorie:a.kategorie,bestellnr:a.bestellnr,items:[],types:new Set(),soll:0,verf:false};
   for(const t of A.templates)for(const i of t.items){
-    const a=A.arts[i.artikel_id]||(A.arts[i.artikel_id]={id:i.artikel_id,name:i.name,kategorie:i.kategorie,bestellnr:i.bestellnr,lieferant:i.lieferant,items:[],types:new Set(),soll:0,verf:false});
+    const a=A.arts[i.artikel_id]||(A.arts[i.artikel_id]={id:i.artikel_id,name:i.name,kategorie:i.kategorie,bestellnr:i.bestellnr,items:[],types:new Set(),soll:0,verf:false});
     a.items.push(i);a.soll+=i.soll||0;if(i.verfall)a.verf=true;
     for(const ty of typesOf(i))a.types.add(ty);
   }
@@ -127,19 +127,18 @@ function vArtikel(){
 let newArt=false;
 function newArtForm(){return `<div class="card" style="margin:8px 0"><h3 style="margin-top:0">Neuer Artikel</h3><div class="grid"><div style="grid-column:1/-1"><label>Name</label><input id="na_n" placeholder="z. B. Einmalhandschuhe M"></div>
   <div><label>Kategorie</label><select id="na_k">${KATS.map(k=>`<option>${esc(k)}</option>`).join('')}</select></div>
-  <div><label>Bestellnummer / PZN</label><input id="na_b"></div><div style="grid-column:1/-1"><label>Lieferant</label><input id="na_l"></div></div>
+  <div><label>Bestellnummer / PZN</label><input id="na_b"></div></div>
   <div class="bar"><button class="pri" onclick="saveArt()">Artikel anlegen</button><span class="muted">Den Ort im Fahrzeug ordnest du danach rechts zu.</span></div></div>`;}
 async function saveArt(){const n=($('#na_n').value||'').trim();if(!n)return alert('Bitte einen Namen angeben.');
-  try{const r=await api('/api/admin/artikel',{name:n,kategorie:$('#na_k').value,bestellnr:$('#na_b').value,lieferant:$('#na_l').value});
+  try{const r=await api('/api/admin/artikel',{name:n,kategorie:$('#na_k').value,bestellnr:$('#na_b').value});
     newArt=false;q='';fGilt='';fKat='';fVerf=false;fMehr=false;selA=r.id;await reload();toast('Artikel angelegt');}catch(e){alert(e.message);}}
 function keepFocus(el){const p=el.selectionStart;render();const n=$('#srch');n.focus();n.setSelectionRange(p,p);}
 function aDetail(a){
   let h=`<h2 style="margin-top:0">${esc(a.name)} ${a.alle?'<span class="badge b-all">Alle Fahrzeuge</span>':'<span class="badge b-part">'+esc(gl(a))+'</span>'}</h2>
-   <div class="muted">Änderungen an Name, Kategorie, Bestellnummer und Lieferant gelten für <b>alle</b> Orte dieses Artikels.</div>
+   <div class="muted">Änderungen an Name, Kategorie und Bestellnummer gelten für <b>alle</b> Orte dieses Artikels.</div>
    <div class="grid" style="margin-top:6px"><div><label>Name</label><input value="${esc(a.name)}" onchange="aPatch(${a.id},{name:this.value})"></div>
    <div><label>Kategorie</label><select onchange="aPatch(${a.id},{kategorie:this.value})">${KATS.map(k=>`<option ${k===a.kategorie?'selected':''}>${esc(k)}</option>`).join('')}</select></div>
-   <div><label>Bestellnummer / PZN</label><input value="${esc(a.bestellnr)}" onchange="aPatch(${a.id},{bestellnr:this.value})"></div>
-   <div><label>Lieferant</label><input value="${esc(a.lieferant)}" onchange="aPatch(${a.id},{lieferant:this.value})"></div></div>
+   <div><label>Bestellnummer / PZN</label><input value="${esc(a.bestellnr)}" onchange="aPatch(${a.id},{bestellnr:this.value})"></div></div>
    <h3>Orte im Fahrzeug (${a.items.length})</h3>`;
   h+=a.items.map(i=>`<div class="place"><div class="g"><div class="f2"><label>Behältnis${A.multi?' · Baureihe: '+esc(A.tname[i.template_id]):''}</label>${contSel(i)}</div>
     <div><label>Soll</label><input type="number" min="0" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></div>

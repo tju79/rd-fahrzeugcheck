@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS template(id INTEGER PRIMARY KEY, name TEXT, typen TEX
 CREATE TABLE IF NOT EXISTS container(id INTEGER PRIMARY KEY, template_id INTEGER, parent_id INTEGER,
   name TEXT, art TEXT, mobil INTEGER DEFAULT 0, standort TEXT DEFAULT '', sort INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS artikel(id INTEGER PRIMARY KEY, name TEXT UNIQUE, kategorie TEXT DEFAULT 'Allgemein',
-  bestellnr TEXT DEFAULT '', lieferant TEXT DEFAULT '');
+  bestellnr TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS item(id INTEGER PRIMARY KEY, template_id INTEGER, container_id INTEGER, artikel_id INTEGER,
   soll INTEGER, soll_art TEXT, pruefart TEXT, verfall INTEGER DEFAULT 0, gueltig TEXT DEFAULT 'alle',
   optional INTEGER DEFAULT 0, hinweis TEXT DEFAULT '', sort INTEGER DEFAULT 0, aktiv INTEGER DEFAULT 1);
@@ -187,6 +187,11 @@ def init_db():
         pass
     try:
         con.execute("ALTER TABLE nachliste ADD COLUMN mail_an TEXT DEFAULT ''")
+        con.commit()
+    except sqlite3.OperationalError:
+        pass
+    try:  # 0.15.3: Feld „Lieferant“ entfällt
+        con.execute("ALTER TABLE artikel DROP COLUMN lieferant")
         con.commit()
     except sqlite3.OperationalError:
         pass
@@ -596,7 +601,7 @@ def resteliste(cid, liste_id):
         if ln["liste"] != li["name"] or ln["rest"] <= 0:
             continue
         a = art.get(ln["name"], {})
-        rows.append(dict(name=ln["name"], menge=ln["rest"], bestellnr=a.get("bestellnr") or "", lieferant=a.get("lieferant") or ""))
+        rows.append(dict(name=ln["name"], menge=ln["rest"], bestellnr=a.get("bestellnr") or ""))
         if ln["bestellt"] and ln["bestellt_von"]:
             done = (ln["bestellt_von"], (ln["bestellt_am"] or "")[:16].replace("T", " "))
     meta = dict(titel=li["titel"] or li["name"], liste=li["name"], entnahme=li["entnahme"], rufname=c["rufname"],
@@ -870,7 +875,7 @@ def api_admin():
     out = []
     for t in tpl:
         cmap = container_map(t["id"])
-        items = q("SELECT i.*, a.name, a.kategorie, a.bestellnr, a.lieferant FROM item i JOIN artikel a ON a.id=i.artikel_id "
+        items = q("SELECT i.*, a.name, a.kategorie, a.bestellnr FROM item i JOIN artikel a ON a.id=i.artikel_id "
                   "WHERE i.template_id=? AND i.aktiv=1 ORDER BY i.sort", (t["id"],))
         conts = [dict(c, pfad=" › ".join(path_of(cmap, c["id"]))) for c in cmap.values()]
         out.append(dict(template=t, containers=conts, items=items))
@@ -880,7 +885,7 @@ def api_admin():
                    typen=typen_info()[0], typen_kurz=typen_info()[1], typen_name=typen_info()[3], bauart_name=typen_info()[2],
                    kategorien=q("SELECT k.*, (SELECT COUNT(*) FROM artikel a WHERE a.kategorie=k.name AND (a.id IN (SELECT artikel_id FROM item WHERE aktiv=1) OR a.id NOT IN (SELECT artikel_id FROM item))) AS n FROM kategorie k ORDER BY COALESCE(k.sort, 1000 + k.id), k.id"),
                    nachlisten=[dict(l, n=(q1("SELECT COUNT(*) AS n FROM kategorie WHERE liste=?", (l["name"],)) or {"n": 0})["n"]) for l in nachlisten()],
-                   artikel_alle=q("SELECT id, name, kategorie, bestellnr, lieferant FROM artikel WHERE " + SICHTBAR),
+                   artikel_alle=q("SELECT id, name, kategorie, bestellnr FROM artikel WHERE " + SICHTBAR),
                    verfall_vorlauf=int(get_setting("verfall_vorlauf", "1")),
                    verfall_vorlauf_quartal=int(get_setting("verfall_vorlauf_quartal", "3")),
                    smtp=(lambda c: dict(host=c["host"], port=c["port"], sec=c["sec"], user=c["user"], von=c["von"], name=c["name"],
@@ -1296,9 +1301,9 @@ def api_item(iid):
         if not q1("SELECT 1 AS x FROM kategorie WHERE name=?", (d["kategorie"],)):
             return jsonify(error="Unbekannte Kategorie."), 400
         ex("UPDATE artikel SET kategorie=? WHERE id=?", (d["kategorie"], aid))
-    if "bestellnr" in d or "lieferant" in d:
+    if "bestellnr" in d:
         aid = q1("SELECT artikel_id FROM item WHERE id=?", (iid,))["artikel_id"]
-        for k in ("bestellnr", "lieferant"):
+        for k in ("bestellnr",):
             if k in d:
                 ex("UPDATE artikel SET %s=? WHERE id=?" % k, (d[k], aid))
     for k in ("soll", "soll_art", "pruefart", "verfall", "gueltig", "optional", "hinweis", "container_id"):
@@ -1344,7 +1349,7 @@ def api_artikel(aid):
         if other:
             return jsonify(error="Einen Artikel mit diesem Namen gibt es schon. Nutze „Zusammenführen“.", conflict=other["id"]), 409
         ex("UPDATE artikel SET name=? WHERE id=?", (n, aid))
-    for k in ("kategorie", "bestellnr", "lieferant"):
+    for k in ("kategorie", "bestellnr"):
         if k in d:
             ex("UPDATE artikel SET %s=? WHERE id=?" % k, (d[k], aid))
     return jsonify(ok=True)
@@ -1374,11 +1379,11 @@ def api_artikel_add():
         if q1("SELECT 1 AS x FROM item WHERE artikel_id=? AND aktiv=1", (ex_["id"],)):
             return jsonify(error="Einen Artikel „%s“ gibt es schon." % name), 409
         # nur noch in alten Checks vorhanden (Positionen deaktiviert): wieder verwenden
-        ex("UPDATE artikel SET kategorie=?, bestellnr=?, lieferant=? WHERE id=?",
-           (kat, (d.get("bestellnr") or "").strip(), (d.get("lieferant") or "").strip(), ex_["id"]))
+        ex("UPDATE artikel SET kategorie=?, bestellnr=? WHERE id=?",
+           (kat, (d.get("bestellnr") or "").strip(), ex_["id"]))
         return jsonify(id=ex_["id"])
-    return jsonify(id=ex("INSERT INTO artikel(name, kategorie, bestellnr, lieferant) VALUES(?,?,?,?)",
-                         (name, kat, (d.get("bestellnr") or "").strip(), (d.get("lieferant") or "").strip())))
+    return jsonify(id=ex("INSERT INTO artikel(name, kategorie, bestellnr) VALUES(?,?,?)",
+                         (name, kat, (d.get("bestellnr") or "").strip())))
 
 
 @app.delete("/api/admin/artikel/<int:aid>")
