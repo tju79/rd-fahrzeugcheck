@@ -185,10 +185,10 @@ function vBehaelter(fz){
      <div style="grid-column:1/-1"><label>Standort im Fahrzeug ${c.mobil?'(wird im Check angezeigt)':''}</label><input value="${esc(c.standort)}" placeholder="z. B. Deckenfach" onchange="cPatch(${c.id},{standort:this.value})"></div>`}</div>
      <div class="bar"><button class="small" ${ix<=0?'disabled':''} onclick="moveCont(${c.id},-1)">▲ nach oben</button><button class="small" ${ix>=sibs.length-1?'disabled':''} onclick="moveCont(${c.id},1)">▼ nach unten</button>
       <input id="nc_sub" placeholder="${fz?'Unterpunkt anlegen, z. B. Beleuchtung':'Unterfach anlegen, z. B. Fach 1'}" style="flex:1;min-width:140px"><button onclick="addCont(${c.id})">${fz?'+ Unterpunkt':'+ Unterfach'}</button><button class="small" onclick="delCont(${c.id})">✕ ${W.e} löschen</button></div>
-     <h3>Direkt enthaltene Artikel (${items.length})</h3>`;
-    h+=items.length?'<div style="overflow:auto;max-height:46vh"><table class="ptab"><tr><th>Artikel</th><th>Soll</th><th>Gilt für</th><th>Verfall</th></tr>'+items.map(i=>{const a=A.arts[i.artikel_id];
-      return `<tr><td><a href="#" onclick="selA=${i.artikel_id};go('artikel');return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}</td><td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td><td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td></tr>`;}).join('')+'</table></div>':'<div class="muted">Dieses Behältnis enthält selbst keine Artikel (nur Unterfächer).</div>';
-    h+=`<div class="bar"><b>Neu:</b><input id="nn" placeholder="Artikel" style="max-width:220px"><input id="ns" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addToC(${c.id})">Hinzufügen</button></div>`;
+     <h3>${fz?'Prüfpunkte':'Direkt enthaltene Artikel'} (${items.length})</h3>`;
+    h+=items.length?'<div style="overflow:auto;max-height:46vh"><table class="ptab"><tr><th>'+(fz?'Prüfpunkt':'Artikel')+'</th><th>Soll</th><th>Gilt für</th><th>Verfall</th></tr>'+items.map(i=>{const a=A.arts[i.artikel_id];
+      return `<tr><td><a href="#" onclick="selA=${i.artikel_id};go('artikel');return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}</td><td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td><td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td></tr>`;}).join('')+'</table></div>':`<div class="muted">${kids(c.id).length?(fz?'':'Dieses Behältnis enthält selbst keine Artikel, nur Unterfächer.'):(fz?'Noch keine Prüfpunkte hinterlegt.':'Noch keine Artikel hinterlegt.')}</div>`;
+    h+=`<div class="bar"><b>Neu:</b><input id="nn" placeholder="${fz?'Prüfpunkt, z. B. Ölstand':'Artikel'}" style="max-width:240px"><input id="ns" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addToC(${c.id})">Hinzufügen</button></div>`;
   }
   return h+'</div></div>';
 }
@@ -346,8 +346,11 @@ function vKat(){
    <p><input id="nk" placeholder="Neue Kategorie" style="max-width:260px;display:inline-block"> <button onclick="katAdd()">Hinzufügen</button></p></div>`;
 }
 function vSys(){
-  return `<div class="card"><h2 style="margin-top:0">Verfallsvorlauf</h2><label>Monate (0 = nur laufender Monat, 1 = auch Folgemonat)</label>
-   <input type="number" min="0" max="6" value="${A.verfall_vorlauf}" style="max-width:120px" onchange="api('/api/admin/setting',{key:'verfall_vorlauf',value:this.value}).then(()=>toast('Gespeichert'))"></div>
+  return `<div class="card"><h2 style="margin-top:0">Verfallsvorlauf Monatscheck</h2><label>Monate (0 = nur laufender Monat, 1 = auch Folgemonat)</label>
+   <input type="number" min="0" max="6" value="${A.verfall_vorlauf}" style="max-width:120px" onchange="api('/api/admin/setting',{key:'verfall_vorlauf',value:this.value}).then(()=>toast('Gespeichert'))">
+   <p class="muted" style="margin-bottom:0">Gilt für den <b>Monatscheck</b>.</p></div>
+   <div class="card"><h2 style="margin-top:0">Verfallsvorlauf Quartalscheck</h2><label>Monate (3 = Artikel, die in den nächsten drei Monaten ablaufen, werden als „abgelaufen“ erfasst)</label>
+   <input type="number" min="0" max="12" value="${A.verfall_vorlauf_quartal}" style="max-width:120px" onchange="api('/api/admin/setting',{key:'verfall_vorlauf_quartal',value:this.value}).then(()=>toast('Gespeichert'))"></div>
    <div class="card"><h2 style="margin-top:0">Alle Artikel entfernen</h2><p class="muted">Entfernt alle Artikel samt Soll-Mengen aus sämtlichen Baureihen. Behältnisse, Baureihen, Fahrzeuge, Kategorien und Wachen bleiben erhalten. Bereits erfasste Checks bleiben lesbar.</p>
    <button class="btn" style="background:#b3261e;color:#fff" onclick="delAllArt()">Alle Artikel entfernen …</button></div>`;
 }

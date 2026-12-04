@@ -178,6 +178,11 @@ def init_db():
         con.commit()
     except sqlite3.OperationalError:
         pass
+    try:
+        con.execute("ALTER TABLE chk ADD COLUMN art TEXT DEFAULT 'monat'")
+        con.commit()
+    except sqlite3.OperationalError:
+        pass
     for tbl in ("fahrzeugtyp", "wache", "kategorie"):
         try:
             con.execute("ALTER TABLE %s ADD COLUMN sort INTEGER" % tbl)
@@ -186,6 +191,8 @@ def init_db():
             pass
     # 0.11.0: Fahrzeugtechnik ist keine Behälter-Struktur, sondern ein eigener Prüfbereich
     con.execute("UPDATE container SET art='Fahrzeugprüfung' WHERE parent_id IS NULL AND name='Fahrzeug' AND art='Bereich'")
+    con.commit()
+    con.execute("INSERT OR IGNORE INTO setting(key,value) VALUES('verfall_vorlauf_quartal','3')")
     con.commit()
     for n, l in (("Allgemein", "Allgemein"), ("Medikament", "Medikamente"), ("Hygiene", "Allgemein")):
         con.execute("INSERT OR IGNORE INTO kategorie(name,liste) VALUES(?,?)", (n, l))
@@ -228,8 +235,11 @@ def container_map(tid):
     return {r["id"]: r for r in q("SELECT * FROM container WHERE template_id=? ORDER BY sort", (tid,))}
 
 
-def verfall_grenze():
-    vor = int(get_setting("verfall_vorlauf", "1"))
+CHECK_ARTEN = {"monat": "Monatscheck", "quartal": "Quartalscheck"}
+
+
+def verfall_grenze(art="monat"):
+    vor = int(get_setting("verfall_vorlauf_quartal", "3") if art == "quartal" else get_setting("verfall_vorlauf", "1"))
     t = datetime.date.today()
     y, m = t.year, t.month + vor + 1
     while m > 12:
@@ -304,7 +314,7 @@ def kat_liste():
 
 @app.get("/api/stamm")
 def api_stamm():
-    checks = q("SELECT c.id, c.typ, c.rufname, c.kennzeichen, c.datum, c.status, w.name AS wache "
+    checks = q("SELECT c.id, c.typ, c.art, c.rufname, c.kennzeichen, c.datum, c.status, w.name AS wache "
                "FROM chk c LEFT JOIN wache w ON w.id=c.wache_id ORDER BY c.id DESC LIMIT 40")
     return jsonify(typen=typen_info()[0], typen_kurz=typen_info()[1], wachen=q("SELECT * FROM wache ORDER BY CASE WHEN sort IS NULL THEN 1 ELSE 0 END, sort, name"),
                    rufnamen=q("SELECT * FROM rufname WHERE aktiv=1 ORDER BY name"), kennzeichen=q("SELECT * FROM kennzeichen WHERE aktiv=1 ORDER BY ersatz, kz"), bauart=BAUART,
@@ -337,10 +347,11 @@ def api_check_new():
         return jsonify(error="Die Soll-Liste der Baureihe „%s“ enthält für diesen Fahrzeugtyp noch keine Artikel. "
                              "Bitte zuerst in der Konfiguration Artikel zuordnen." % tpl["name"]), 400
     rufname, kz = rn["name"], kzr["kz"]
-    cid = ex("INSERT INTO chk(template_id,template_version,typ,rufname,kennzeichen,wache_id,datum,erstellt_von,created_at)"
-             " VALUES(?,?,?,?,?,?,?,?,?)",
+    art = "quartal" if d.get("art") == "quartal" else "monat"
+    cid = ex("INSERT INTO chk(template_id,template_version,typ,rufname,kennzeichen,wache_id,datum,erstellt_von,created_at,art)"
+             " VALUES(?,?,?,?,?,?,?,?,?,?)",
              (tpl["id"], tpl["version"], typ, rufname, kz, d["wache_id"], datetime.date.today().isoformat(),
-              auth_name(), now()))
+              auth_name(), now(), art))
     return jsonify(id=cid)
 
 
@@ -358,7 +369,7 @@ def api_check(cid):
     used = {it["top"] for it in items}
     tops = [{"id": k, "name": v["name"], "art": v["art"], "mobil": v["mobil"], "standort": v["standort"]}
             for k, v in cmap.items() if v["parent_id"] is None and k in used]
-    return jsonify(check=c, template=tpl, tops=tops, items=items, typen=typen_info()[0], grenze=verfall_grenze().isoformat(),
+    return jsonify(check=c, template=tpl, tops=tops, items=items, typen=typen_info()[0], grenze=verfall_grenze(c["art"]).isoformat(), art_name=CHECK_ARTEN.get(c["art"], "Monatscheck"),
                    **state_of(cid))
 
 
@@ -385,7 +396,7 @@ def api_result(cid):
             dt = datetime.date.fromisoformat(vd)
         except ValueError:
             return jsonify(error="Ungültiges Datum"), 400
-        if status == "ok" and dt <= verfall_grenze():
+        if status == "ok" and dt <= verfall_grenze(c["art"]):
             status = "abgelaufen"
     ist = d.get("ist")
     ist = int(ist) if str(ist or "").strip().lstrip("-").isdigit() else None
@@ -463,7 +474,7 @@ def mangel_lines(cid):
 @app.get("/api/check/<int:cid>/mangel")
 def api_mangel(cid):
     c = get_check(cid)
-    return jsonify(check=c, lines=mangel_lines(cid))
+    return jsonify(check=c, lines=mangel_lines(cid), art_name=CHECK_ARTEN.get(c["art"], "Monatscheck"))
 
 
 @app.post("/api/check/<int:cid>/refill")
@@ -624,7 +635,8 @@ def api_admin():
                    typen=typen_info()[0], typen_kurz=typen_info()[1], typen_name=typen_info()[3], bauart_name=typen_info()[2],
                    kategorien=q("SELECT k.*, (SELECT COUNT(*) FROM artikel a WHERE a.kategorie=k.name) AS n FROM kategorie k ORDER BY COALESCE(k.sort, 1000 + k.id), k.id"),
                    artikel_alle=q("SELECT id, name, kategorie, bestellnr, lieferant FROM artikel WHERE id IN (SELECT artikel_id FROM item WHERE aktiv=1) OR id NOT IN (SELECT artikel_id FROM item)"),
-                   verfall_vorlauf=int(get_setting("verfall_vorlauf", "1")))
+                   verfall_vorlauf=int(get_setting("verfall_vorlauf", "1")),
+                   verfall_vorlauf_quartal=int(get_setting("verfall_vorlauf_quartal", "3")))
 
 
 @app.post("/api/admin/wache")
@@ -793,9 +805,12 @@ def api_kat_del(kid):
 @app.post("/api/admin/setting")
 def api_setting():
     d = request.get_json(force=True)
-    if d.get("key") == "verfall_vorlauf":
-        ex("INSERT INTO setting(key,value) VALUES('verfall_vorlauf',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-           (str(max(0, min(6, int(d.get("value", 1))))),))
+    if d.get("key") in ("verfall_vorlauf", "verfall_vorlauf_quartal"):
+        try:
+            v = max(0, min(12 if d["key"].endswith("quartal") else 6, int(d.get("value", 1))))
+        except (TypeError, ValueError):
+            return jsonify(error="Bitte eine Zahl angeben."), 400
+        set_setting(d["key"], str(v))
     return jsonify(ok=True)
 
 

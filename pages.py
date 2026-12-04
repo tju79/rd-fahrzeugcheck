@@ -76,6 +76,7 @@ HOME_PAGE = HEAD + """
 <h1>Fahrzeugcheck</h1>
 <div class="card"><h2 style="margin-top:0">Neuen Check starten</h2>
 <div class="grid">
+<div><label>Check-Art</label><select id="art"><option value="monat">Monatscheck</option><option value="quartal">Quartalscheck</option></select></div>
 <div><label>Fahrzeugtyp</label><select id="typ"></select></div>
 <div><label>Rufname</label><select id="rn" onchange="pickRn()"></select></div>
 <div><label>KFZ-Kennzeichen</label><select id="kz"></select></div>
@@ -106,12 +107,12 @@ async function init(){
   $('#wache').innerHTML='<option value="">– bitte wählen –</option>'+s.wachen.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('');
   $('#typ').onchange=fillFz;fillFz();
   $('#name').value=ME.name;$('#name').readOnly=true;
-  $('#list').innerHTML=s.checks.length?'<table><tr><th>Datum</th><th>Fahrzeug</th><th>Wache</th><th>Typ</th><th>Status</th><th></th></tr>'+s.checks.map(c=>`<tr><td>${esc(c.datum)}</td><td>${esc(c.rufname)} · ${esc(c.kennzeichen)}</td><td>${esc(c.wache)}</td><td>${esc((s.typen_kurz[c.typ]||c.typ))}</td><td><span class="badge ${c.status==='offen'?'b-warn':'b-ok'}">${c.status}</span></td><td><a href="/check/${c.id}">${c.status==='offen'?'weiter':'ansehen'}</a> · <a href="/check/${c.id}/nachfuellen">Nachfüllen</a></td></tr>`).join('')+'</table>':'Noch keine Checks.';
+  $('#list').innerHTML=s.checks.length?'<table><tr><th>Datum</th><th>Art</th><th>Fahrzeug</th><th>Wache</th><th>Typ</th><th>Status</th><th></th></tr>'+s.checks.map(c=>`<tr><td>${esc(c.datum)}</td><td>${c.art==='quartal'?'<span class="badge b-warn">Quartal</span>':'Monat'}</td><td>${esc(c.rufname)} · ${esc(c.kennzeichen)}</td><td>${esc(c.wache)}</td><td>${esc((s.typen_kurz[c.typ]||c.typ))}</td><td><span class="badge ${c.status==='offen'?'b-warn':'b-ok'}">${c.status}</span></td><td><a href="/check/${c.id}">${c.status==='offen'?'weiter':'ansehen'}</a> · <a href="/check/${c.id}/nachfuellen">Nachfüllen</a></td></tr>`).join('')+'</table>':'Noch keine Checks.';
   showWho();
 }
 async function start(){
   const n=$('#name').value.trim();if(n)localStorage.setItem('rd_name',n);
-  try{const r=await api('/api/check',{typ:$('#typ').value,rufname_id:$('#rn').value,kennzeichen_id:$('#kz').value,wache_id:$('#wache').value,name:n});
+  try{const r=await api('/api/check',{typ:$('#typ').value,rufname_id:$('#rn').value,kennzeichen_id:$('#kz').value,wache_id:$('#wache').value,art:$('#art').value,name:n});
     location.href='/check/'+r.id;}catch(e){$('#err').textContent=e.message;}
 }
 init();
@@ -162,7 +163,7 @@ function row(it){
 function render(){
   if(!S)return;const c=S.check,closed=c.status!=='offen';
   const total=S.items.length,done=S.items.filter(i=>S.results[i.id]).length;
-  let h=`<h1>${esc(c.rufname)} · ${esc(c.kennzeichen)}</h1><div class="muted">${esc(S.typen[c.typ])} · ${esc(c.wache)} · ${esc(c.datum)} · ${S.template?esc(S.template.name)+' · ':''}Soll-Liste: ${esc(c.template_version)}</div>`;
+  let h=`<h1>${esc(c.rufname)} · ${esc(c.kennzeichen)} <span class="badge ${c.art==='quartal'?'b-warn':'b-part'}">${esc(S.art_name)}</span></h1><div class="muted">${esc(S.typen[c.typ])} · ${esc(c.wache)} · ${esc(c.datum)} · ${S.template?esc(S.template.name)+' · ':''}Soll-Liste: ${esc(c.template_version)}</div>`;
   if(closed)h+=`<div class="bar"><span class="badge b-ok">Check abgeschlossen</span><a href="/check/${ID}/nachfuellen"><button class="pri">Zur Nachfüllliste</button></a><button onclick="reopen()">Wieder öffnen</button></div>`;
   h+=`<div class="bar"><b>${done} / ${total}</b> Positionen erfasst<span class="muted">· Verfallsgrenze: ${esc(S.grenze)} (bis dahin ablaufende Artikel werden als „abgelaufen“ erfasst)</span></div><div class="tabs">`;
   h+=S.tops.map(t=>{const a=answered(t.id),n=topItems(t.id).length,cl=claimOf(t.id);
@@ -226,7 +227,7 @@ let D=null;
 const MS={fehlt:'Fehlt',zu_wenig:'Zu wenig',abgelaufen:'Abgelaufen',defekt:'Defekt'};
 async function load(){D=await api('/api/check/'+ID+'/mangel');render();showWho();}
 function render(){
-  const c=D.check;let h=`<h1>Nachfüllen: ${esc(c.rufname)} · ${esc(c.kennzeichen)}</h1><div class="muted">${esc(c.datum)} · Check ${c.status==='offen'?'<b>noch offen</b>':'abgeschlossen'} · <a href="/check/${ID}">zurück zum Check</a></div>`;
+  const c=D.check;let h=`<h1>Nachfüllen: ${esc(c.rufname)} · ${esc(c.kennzeichen)}</h1><div class="muted">${esc(D.art_name)} · ${esc(c.datum)} · Check ${c.status==='offen'?'<b>noch offen</b>':'abgeschlossen'} · <a href="/check/${ID}">zurück zum Check</a></div>`;
   for(const [liste,lager] of [['Allgemein','Materiallager'],['Medikamente','Medikamententresor']]){
     const ls=D.lines.filter(l=>l.liste===liste);
     h+=`<div class="card"><h2 style="margin-top:0">${liste} <span class="muted">· Entnahme aus: ${lager}</span></h2>`;
