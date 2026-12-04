@@ -699,6 +699,60 @@ def api_resteliste_mail(cid):
     return jsonify(ok=True, an=an)
 
 
+def _de(d):
+    try:
+        return datetime.date.fromisoformat(d).strftime("%d.%m.%Y")
+    except (TypeError, ValueError):
+        return d or ""
+
+
+@app.route("/check/<int:cid>/protokoll.pdf")
+def protokoll_pdf(cid):
+    """Prüfprotokoll des digitalen Checks (Nachweis fürs Archiv)."""
+    import pdfprotokoll
+    from flask import Response
+    c = get_check(cid)
+    tpl = q1("SELECT * FROM template WHERE id=?", (c["template_id"],)) or {}
+    cmap = container_map(c["template_id"])
+    results = {r["item_id"]: r for r in q("SELECT * FROM result WHERE check_id=?", (cid,))}
+    claims = {r["container_id"]: r for r in q("SELECT * FROM claim WHERE check_id=?", (cid,))}
+    items = check_items(c)
+    have = {i["id"] for i in items}
+    for e in q("SELECT i.*, a.name, a.kategorie FROM item i JOIN artikel a ON a.id=i.artikel_id WHERE i.template_id=? AND i.aktiv=0", (c["template_id"],)):
+        if e["id"] in results and e["id"] not in have:
+            e["inaktiv"] = True
+            items.append(e)
+    items.sort(key=lambda i: (i["sort"] if i["sort"] is not None else 0, i["id"]))
+    by_top = {}
+    for it in items:
+        by_top.setdefault(top_of(cmap, it["container_id"]), []).append(it)
+    bereiche = []
+    for tid, top in cmap.items():
+        if top["parent_id"] is not None or tid not in by_top:
+            continue
+        rows = []
+        for it in by_top[tid]:
+            r = results.get(it["id"]) or {}
+            rows.append(dict(pfad=" › ".join(path_of(cmap, it["container_id"])[1:]), name=it["name"], soll=it["soll"], status=r.get("status"),
+                             ist=r.get("ist"), verfall=_de(r.get("verfall_datum")), messwert=r.get("messwert"), bemerkung=r.get("bemerkung"),
+                             inaktiv=bool(it.get("inaktiv"))))
+        bereiche.append(dict(name=top["name"], art=top["art"], standort=top["standort"] if top["mobil"] else "", claim=claims.get(tid), rows=rows))
+    allrows = [r for b in bereiche for r in b["rows"]]
+    cnt = lambda st: sum(1 for r in allrows if r["status"] == st)
+    summary = dict(gesamt=len(allrows), ok=cnt("ok"), na=cnt("na"), offen=sum(1 for r in allrows if r["status"] is None),
+                   fehlt=cnt("fehlt"), zu_wenig=cnt("zu_wenig"), abgelaufen=cnt("abgelaufen"), defekt=cnt("defekt"))
+    summary["mangel"] = summary["fehlt"] + summary["zu_wenig"] + summary["abgelaufen"] + summary["defekt"]
+    ma = add_mitarbeiter([dict(c)])[0]["mitarbeiter"]
+    meta = dict(id=cid, art_name=CHECK_ARTEN.get(c["art"], "Monatscheck"), typ_name=typen_info()[0].get(c["typ"], c["typ"]),
+                baureihe=tpl.get("name", ""), soll_version=c["template_version"] or "", rufname=c["rufname"], kennzeichen=c["kennzeichen"],
+                wache=c["wache"] or "", datum=_de(c["datum"]), mitarbeiter=ma, status=c["status"], abgeschlossen_von=c["abgeschlossen_von"] or "",
+                grenze=_de(verfall_grenze(c["art"]).isoformat()), erstellt=datetime.datetime.now().strftime("%d.%m.%Y %H:%M"),
+                app_version=version.VERSION)
+    pdf = pdfprotokoll.render(meta, bereiche, summary, mangel_lines(cid), q("SELECT * FROM fehler WHERE check_id=? ORDER BY id", (cid,)))
+    fn = "Pruefprotokoll_%s_%s.pdf" % (c["kennzeichen"].replace(" ", "").replace("/", "-"), c["datum"])
+    return Response(pdf, mimetype="application/pdf", headers={"Content-Disposition": 'inline; filename="%s"' % fn})
+
+
 @app.get("/api/check/<int:cid>/mangel")
 def api_mangel(cid):
     c = get_check(cid)

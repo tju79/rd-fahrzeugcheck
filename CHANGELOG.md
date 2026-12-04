@@ -2,6 +2,9 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.16.0 – 2026-12-04
+- Prüfprotokoll als PDF für jeden digitalen Check (Nachweis fürs Archiv): Kopfdaten mit Fahrzeug, Wache, Datum, Soll-Liste und Mitarbeitern, Ergebnisübersicht, je Bereich alle Positionen mit Ergebnis, Ist, Verfall und Bemerkung (Mängel rot, nicht erfasste gelb) samt Abzeichnung des Bereichs, Mängel mit Nachfüllung und Weitergabe, freie Fehlermeldungen. Aufrufbar im Check, auf der Nachfüllseite und im Archiv („PDF“)
+
 ## 0.15.2 – 2026-12-04
 - Artikel: Das nicht genutzte Feld „Lieferant“ entfällt in der Oberfläche (beim Anlegen und Bearbeiten). Die Stelle für die Bestellung ergibt sich aus der Nachfüllliste. Die Datenbankspalte wird beim Start entfernt
 
