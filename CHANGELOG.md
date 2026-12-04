@@ -2,6 +2,11 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.11.0 – 2026-12-04
+- Ein Check lässt sich nur starten, wenn die Soll-Liste der Baureihe Artikel für den Fahrzeugtyp enthält (vorher: leere Check-Seite mit Fehler)
+- Artikel lassen sich in der Konfiguration anlegen („+ Neuer Artikel“: Name, Kategorie, Bestellnummer, Lieferant); der Ort im Fahrzeug wird danach zugeordnet. Artikel ohne Ort bleiben sichtbar und lassen sich löschen
+- Neuer Bereich „Fahrzeugprüfung“ in der Checkliste: Fahrzeugtechnik (Fahrzeug, Motor, Elektrische Anlage) steht nicht mehr unter Behältnisse. Bestehende Daten werden automatisch umgestellt
+
 ## 0.10.3 – 2026-12-04
 - Fehler behoben: Die Konfigurationsseite ließ sich nicht mehr laden (Fehler im Knopf „Alle Artikel entfernen“)
 

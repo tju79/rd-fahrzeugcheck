@@ -184,6 +184,9 @@ def init_db():
             con.commit()
         except sqlite3.OperationalError:
             pass
+    # 0.11.0: Fahrzeugtechnik ist keine Behälter-Struktur, sondern ein eigener Prüfbereich
+    con.execute("UPDATE container SET art='Fahrzeugprüfung' WHERE parent_id IS NULL AND name='Fahrzeug' AND art='Bereich'")
+    con.commit()
     for n, l in (("Allgemein", "Allgemein"), ("Medikament", "Medikamente"), ("Hygiene", "Allgemein")):
         con.execute("INSERT OR IGNORE INTO kategorie(name,liste) VALUES(?,?)", (n, l))
     con.execute("INSERT OR IGNORE INTO kategorie(name,liste) SELECT DISTINCT kategorie, 'Allgemein' FROM artikel WHERE kategorie IS NOT NULL")
@@ -328,6 +331,11 @@ def api_check_new():
         if not tpls:
             return jsonify(error="Für diesen Fahrzeugtyp ist noch keine Soll-Liste hinterlegt."), 400
         return jsonify(error="Dem Kennzeichen %s ist noch keine Baureihe zugeordnet (Konfiguration › Fahrzeuge)." % kzr["kz"]), 400
+    n_pos = sum(1 for r in q("SELECT gueltig FROM item WHERE template_id=? AND aktiv=1", (tpl["id"],))
+                if r["gueltig"] in ("alle", typ))
+    if not n_pos:
+        return jsonify(error="Die Soll-Liste der Baureihe „%s“ enthält für diesen Fahrzeugtyp noch keine Artikel. "
+                             "Bitte zuerst in der Konfiguration Artikel zuordnen." % tpl["name"]), 400
     rufname, kz = rn["name"], kzr["kz"]
     cid = ex("INSERT INTO chk(template_id,template_version,typ,rufname,kennzeichen,wache_id,datum,erstellt_von,created_at)"
              " VALUES(?,?,?,?,?,?,?,?,?)",
@@ -615,6 +623,7 @@ def api_admin():
                    kennzeichen=q("SELECT k.*, (SELECT COUNT(*) FROM chk c WHERE c.kennzeichen=k.kz) AS n_checks FROM kennzeichen k ORDER BY k.bauart, k.ersatz, k.kz"),
                    typen=typen_info()[0], typen_kurz=typen_info()[1], typen_name=typen_info()[3], bauart_name=typen_info()[2],
                    kategorien=q("SELECT k.*, (SELECT COUNT(*) FROM artikel a WHERE a.kategorie=k.name) AS n FROM kategorie k ORDER BY COALESCE(k.sort, 1000 + k.id), k.id"),
+                   artikel_alle=q("SELECT id, name, kategorie, bestellnr, lieferant FROM artikel WHERE id IN (SELECT artikel_id FROM item WHERE aktiv=1) OR id NOT IN (SELECT artikel_id FROM item)"),
                    verfall_vorlauf=int(get_setting("verfall_vorlauf", "1")))
 
 
@@ -987,9 +996,33 @@ def api_artikel_merge(aid):
     return jsonify(ok=True)
 
 
+@app.post("/api/admin/artikel")
+def api_artikel_add():
+    d = request.get_json(force=True)
+    name = (d.get("name") or "").strip()
+    if not name:
+        return jsonify(error="Bitte einen Namen angeben."), 400
+    kat = d.get("kategorie") or "Allgemein"
+    if not q1("SELECT 1 AS x FROM kategorie WHERE name=?", (kat,)):
+        return jsonify(error="Unbekannte Kategorie."), 400
+    ex_ = q1("SELECT id FROM artikel WHERE lower(name)=lower(?)", (name,))
+    if ex_:
+        if q1("SELECT 1 AS x FROM item WHERE artikel_id=? AND aktiv=1", (ex_["id"],)):
+            return jsonify(error="Einen Artikel „%s“ gibt es schon." % name), 409
+        # nur noch in alten Checks vorhanden (Positionen deaktiviert): wieder verwenden
+        ex("UPDATE artikel SET kategorie=?, bestellnr=?, lieferant=? WHERE id=?",
+           (kat, (d.get("bestellnr") or "").strip(), (d.get("lieferant") or "").strip(), ex_["id"]))
+        return jsonify(id=ex_["id"])
+    return jsonify(id=ex("INSERT INTO artikel(name, kategorie, bestellnr, lieferant) VALUES(?,?,?,?)",
+                         (name, kat, (d.get("bestellnr") or "").strip(), (d.get("lieferant") or "").strip())))
+
+
 @app.delete("/api/admin/artikel/<int:aid>")
 def api_artikel_del(aid):
     ex("UPDATE item SET aktiv=0 WHERE artikel_id=?", (aid,))
+    # Positionen ohne erfasste Ergebnisse und ein dann unbenutzter Artikel verschwinden ganz
+    ex("DELETE FROM item WHERE artikel_id=? AND id NOT IN (SELECT item_id FROM result) AND id NOT IN (SELECT item_id FROM refill)", (aid,))
+    ex("DELETE FROM artikel WHERE id=? AND id NOT IN (SELECT artikel_id FROM item)", (aid,))
     return jsonify(ok=True)
 
 

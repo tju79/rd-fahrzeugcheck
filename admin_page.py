@@ -51,15 +51,15 @@ ADMIN_PAGE = HEAD.replace("</head>", EXTRA_CSS + "</head>") + """
 {% raw %}<script>
 """ + COMMON_JS + """
 let TL={};
-const ARTEN=['Bereich','Schrank','Fach','Staufach','Tasche','Rucksack','Mappe','Modultasche'];
+const ARTEN=['Fahrzeugprüfung','Bereich','Schrank','Fach','Staufach','Tasche','Rucksack','Mappe','Modultasche'];
 const PRUEF=['Menge','Vorhanden','Funktion','Datum','Messwert','Gerätecheck'];
 let KATS=[];
 let A=null,tab=(location.hash||'').slice(1)||'artikel',q='',fGilt='',fKat='',fVerf=false,fMehr=false,selA=null,selC=null;
 const NAV=[
- ['Checkliste',[['artikel','Artikel'],['behaelter','Behältnisse'],['kat','Kategorien'],['liste','Baureihen & Soll-Listen']]],
+ ['Checkliste',[['artikel','Artikel'],['behaelter','Behältnisse'],['fahrzeugpr','Fahrzeugprüfung'],['kat','Kategorien'],['liste','Baureihen & Soll-Listen']]],
  ['Fahrzeuge',[['regel','Regelfahrzeuge'],['ersatz','Ersatzfahrzeuge'],['typen','Fahrzeugtypen'],['wachen','Rettungswachen']]],
  ['System',[['sys','Einstellungen']].concat(ME.rolle==='admin'?[['benutzer','Benutzer']]:[])]];
-const VIEWS={artikel:()=>vArtikel(),behaelter:()=>vBehaelter(),kat:()=>vKat(),liste:()=>vListe(),regel:()=>{fzMode='regel';return vFz();},ersatz:()=>{fzMode='ersatz';return vFz();},typen:()=>vTypen(),wachen:()=>vWachen(),sys:()=>vSys(),benutzer:()=>vUsers()};
+const VIEWS={artikel:()=>vArtikel(),behaelter:()=>vBehaelter(false),fahrzeugpr:()=>vBehaelter(true),kat:()=>vKat(),liste:()=>vListe(),regel:()=>{fzMode='regel';return vFz();},ersatz:()=>{fzMode='ersatz';return vFz();},typen:()=>vTypen(),wachen:()=>vWachen(),sys:()=>vSys(),benutzer:()=>vUsers()};
 const cnt=k=>!A?'':({artikel:Object.keys(A.arts||{}).length,kat:A.kategorien.length,liste:A.templates.length,regel:A.rufnamen.length,ersatz:A.kennzeichen.filter(x=>x.ersatz).length,typen:Object.keys(A.typen).length,wachen:A.wachen.length,benutzer:A.users?A.users.benutzer.length:''})[k]||'';
 window.addEventListener('hashchange',()=>{const k=location.hash.slice(1);if(k&&k!==tab&&A){tab=k;render();}});
 function go(k){tab=k;try{history.replaceState(null,'','#'+k);}catch(e){}render();window.scrollTo(0,0);}
@@ -73,6 +73,7 @@ function derive(){
     for(const c of t.containers)A.cmap[c.id]=c;}
   A.multi=A.templates.length>1;A.tname={};A.templates.forEach(t=>A.tname[t.template.id]=t.template.name);
   A.arts={};
+  for(const a of (A.artikel_alle||[]))A.arts[a.id]={id:a.id,name:a.name,kategorie:a.kategorie,bestellnr:a.bestellnr,lieferant:a.lieferant,items:[],types:new Set(),soll:0,verf:false};
   for(const t of A.templates)for(const i of t.items){
     const a=A.arts[i.artikel_id]||(A.arts[i.artikel_id]={id:i.artikel_id,name:i.name,kategorie:i.kategorie,bestellnr:i.bestellnr,lieferant:i.lieferant,items:[],types:new Set(),soll:0,verf:false});
     a.items.push(i);a.soll+=i.soll||0;if(i.verfall)a.verf=true;
@@ -81,7 +82,7 @@ function derive(){
   for(const a of Object.values(A.arts)){a.tpls=new Set(a.items.map(i=>i.template_id));a.alle=A.types.every(t=>a.types.has(t))&&A.templates.every(t=>a.tpls.has(t.template.id));}
 }
 function typesOf(i){const t=A.tpl[i.template_id];return i.gueltig==='alle'?t.typen.split(','):[i.gueltig];}
-const gl=a=>a.alle?'Alle Fahrzeuge':(A.multi&&a.tpls.size<A.templates.length?'in '+a.tpls.size+' von '+A.templates.length+' Baureihen':'nur '+[...a.types].map(t=>TL[t]||t).join(' + '));
+const gl=a=>!a.items.length?'noch kein Ort':a.alle?'Alle Fahrzeuge':(A.multi&&a.tpls.size<A.templates.length?'in '+a.tpls.size+' von '+A.templates.length+' Baureihen':'nur '+[...a.types].map(t=>TL[t]||t).join(' + '));
 function render(){
   if(!VIEWS[tab])tab='artikel';
   $('#tabs').innerHTML=NAV.map(([g,items])=>`<div class="grp">${g}</div>`+items.map(([k,v])=>`<a class="${tab===k?'act':''}" onclick="go('${k}')">${v}<span class="n">${cnt(k)}</span></a>`).join('')).join('');
@@ -105,7 +106,7 @@ function filtered(){
 function vArtikel(){
   const L=filtered(),tot=Object.keys(A.arts).length,nAll=Object.values(A.arts).filter(a=>a.alle).length;
   const chip=(on,lbl,js,cls)=>`<span class="chip ${cls||''} ${on?'on':''}" onclick="${js}">${lbl}</span>`;
-  let h=`<div class="split"><div class="pane"><input placeholder="Artikel suchen …" value="${esc(q)}" oninput="q=this.value;keepFocus(this)" id="srch">
+  let h=`<div class="split"><div class="pane"><div class="bar"><input placeholder="Artikel suchen …" value="${esc(q)}" oninput="q=this.value;keepFocus(this)" id="srch" style="flex:1"><button onclick="newArt=!newArt;render()">${newArt?'Abbrechen':'+ Neuer Artikel'}</button></div>${newArt?newArtForm():''}
    <div class="chipbar">${chip(fGilt==='','Alle ('+tot+')',"fGilt='';render()")}${chip(fGilt==='alle','✔ Auf allen Fahrzeugen ('+nAll+')',"fGilt='alle';render()",'all')}${A.types.length>1?A.types.map(t=>chip(fGilt==='nur:'+t,'nur '+(TL[t]||t),"fGilt='nur:"+t+"';render()")).join(''):''}</div>
    <div class="chipbar">${chip(fKat==='','Alle Kategorien',"fKat='';render()")}${KATS.map(k=>chip(fKat===k,k,"fKat='"+k+"';render()")).join('')}${chip(fVerf,'Mit Verfallsdatum',"fVerf=!fVerf;render()")}${chip(fMehr,'An mehreren Orten',"fMehr=!fMehr;render()")}</div>
    <div class="muted">${L.length} Artikel</div><div class="list">`;
@@ -116,6 +117,14 @@ function vArtikel(){
   h+='</div></div><div class="pane sticky">'+(A.arts[selA]?aDetail(A.arts[selA]):'<div class="empty">Artikel links anklicken, um alle Orte und Sollmengen zu sehen und zu ändern.</div>')+'</div></div>';
   return h;
 }
+let newArt=false;
+function newArtForm(){return `<div class="card" style="margin:8px 0"><h3 style="margin-top:0">Neuer Artikel</h3><div class="grid"><div style="grid-column:1/-1"><label>Name</label><input id="na_n" placeholder="z. B. Einmalhandschuhe M"></div>
+  <div><label>Kategorie</label><select id="na_k">${KATS.map(k=>`<option>${esc(k)}</option>`).join('')}</select></div>
+  <div><label>Bestellnummer / PZN</label><input id="na_b"></div><div style="grid-column:1/-1"><label>Lieferant</label><input id="na_l"></div></div>
+  <div class="bar"><button class="pri" onclick="saveArt()">Artikel anlegen</button><span class="muted">Den Ort im Fahrzeug ordnest du danach rechts zu.</span></div></div>`;}
+async function saveArt(){const n=($('#na_n').value||'').trim();if(!n)return alert('Bitte einen Namen angeben.');
+  try{const r=await api('/api/admin/artikel',{name:n,kategorie:$('#na_k').value,bestellnr:$('#na_b').value,lieferant:$('#na_l').value});
+    newArt=false;q='';fGilt='';fKat='';fVerf=false;fMehr=false;selA=r.id;await reload();toast('Artikel angelegt');}catch(e){alert(e.message);}}
 function keepFocus(el){const p=el.selectionStart;render();const n=$('#srch');n.focus();n.setSelectionRange(p,p);}
 function aDetail(a){
   let h=`<h2 style="margin-top:0">${esc(a.name)} ${a.alle?'<span class="badge b-all">Alle Fahrzeuge</span>':'<span class="badge b-part">'+esc(gl(a))+'</span>'}</h2>
@@ -141,10 +150,13 @@ function giltSel(i){const t=A.tpl[i.template_id],ty=t.typen.split(',');
 
 /* ---------------- Behältnisse ---------------- */
 let selT=null;
-function vBehaelter(){
+function vBehaelter(fz){
+  const W=fz?{n:'Prüfbereiche',e:'Prüfbereich',neu:'Neuer Prüfbereich (oberste Ebene), z. B. Beleuchtung',art:'Fahrzeugprüfung'}:{n:'Behältnisse',e:'Behältnis',neu:'Neues Behältnis (oberste Ebene), z. B. Schrank links',art:null};
   if(!A.templates.length)return '<div class="card empty">Noch keine Baureihe angelegt. Bitte zuerst unter „Baureihen & Soll-Listen“ eine Baureihe anlegen.</div>';
   if(!A.tpl[selT])selT=A.templates[0].template.id;
-  const T=A.templates.find(t=>t.template.id===selT),conts=T.containers,byId={};conts.forEach(c=>byId[c.id]=c);
+  const T=A.templates.find(t=>t.template.id===selT),all=T.containers,top0={};all.forEach(c=>top0[c.id]=c);
+  const topArt=c=>{while(c.parent_id&&top0[c.parent_id])c=top0[c.parent_id];return c.art;};
+  const conts=all.filter(c=>(topArt(c)==='Fahrzeugprüfung')===fz),byId={};conts.forEach(c=>byId[c.id]=c);
   if(selC&&!byId[selC])selC=null;
   const kids=p=>conts.filter(c=>(c.parent_id||null)===(p||null)).sort((a,b)=>a.sort-b.sort||a.id-b.id);
   const sub=id=>{const s=new Set([id]);let ch=true;while(ch){ch=false;for(const c of conts)if(c.parent_id&&s.has(c.parent_id)&&!s.has(c.id)){s.add(c.id);ch=true;}}return s;};
@@ -152,13 +164,13 @@ function vBehaelter(){
   const rows=[];const walk=(p,d)=>kids(p).forEach(c=>{rows.push([c,d]);walk(c.id,d+1);});walk(null,0);
   let h=`<div class="split"><div class="pane">`
    +(A.multi?`<label style="margin-top:0">Baureihe</label><select onchange="selT=+this.value;selC=null;render()">${A.templates.map(t=>`<option value="${t.template.id}" ${t.template.id===selT?'selected':''}>${esc(t.template.name)}</option>`).join('')}</select>`:`<div class="muted">Baureihe: <b>${esc(T.template.name)}</b></div>`)
-   +`<div class="muted" style="margin-top:6px">${conts.length} Behältnisse. Anklicken zeigt den Inhalt.</div>
-   <div class="bar"><input id="nc_top" placeholder="Neues Behältnis (oberste Ebene), z. B. Schrank links" style="flex:1;min-width:160px"><button onclick="addCont(null)">+ Anlegen</button></div>
+   +`<div class="muted" style="margin-top:6px">${conts.length} ${W.n}. Anklicken zeigt den Inhalt.</div>
+   <div class="bar"><input id="nc_top" placeholder="${W.neu}" style="flex:1;min-width:160px"><button onclick="addCont(null,${fz?1:0})">+ Anlegen</button></div>
    <div class="list tree">`
-   +(rows.map(([c,d])=>`<div class="li ${selC===c.id?'sel':''}" style="--d:${d}" onclick="selC=${c.id};render()"><span class="n">${esc(c.name)}</span>${c.mobil?'<span class="badge b-part">mobil</span>':''}<span class="m">${cnt(c.id)} Pos.</span></div>`).join('')||'<div class="empty">Noch keine Behältnisse. Oben das erste anlegen.</div>')
+   +(rows.map(([c,d])=>`<div class="li ${selC===c.id?'sel':''}" style="--d:${d}" onclick="selC=${c.id};render()"><span class="n">${esc(c.name)}</span>${c.mobil?'<span class="badge b-part">mobil</span>':''}<span class="m">${cnt(c.id)} Pos.</span></div>`).join('')||`<div class="empty">Noch keine ${W.n}. Oben das erste anlegen.</div>`)
    +'</div></div><div class="pane sticky">';
   const c=byId[selC];
-  if(!c)h+='<div class="empty">Behältnis links anklicken.</div>';
+  if(!c)h+=`<div class="empty">${W.e} links anklicken.</div>`;
   else{
     const items=T.items.filter(i=>i.container_id===c.id),sibs=kids(c.parent_id||null),ix=sibs.findIndex(x=>x.id===c.id);
     h+=`<h2 style="margin-top:0">${esc(c.pfad)}</h2>
@@ -167,7 +179,7 @@ function vBehaelter(){
      <div><label>Mobil (Tasche/Rucksack/Mappe)</label><select onchange="cPatch(${c.id},{mobil:+this.value})"><option value="0" ${c.mobil?'':'selected'}>nein</option><option value="1" ${c.mobil?'selected':''}>ja</option></select></div>
      <div style="grid-column:1/-1"><label>Standort im Fahrzeug ${c.mobil?'(wird im Check angezeigt)':''}</label><input value="${esc(c.standort)}" placeholder="z. B. Deckenfach" onchange="cPatch(${c.id},{standort:this.value})"></div></div>
      <div class="bar"><button class="small" ${ix<=0?'disabled':''} onclick="moveCont(${c.id},-1)">▲ nach oben</button><button class="small" ${ix>=sibs.length-1?'disabled':''} onclick="moveCont(${c.id},1)">▼ nach unten</button>
-      <input id="nc_sub" placeholder="Unterfach anlegen, z. B. Fach 1" style="flex:1;min-width:140px"><button onclick="addCont(${c.id})">+ Unterfach</button><button class="small" onclick="delCont(${c.id})">✕ Behältnis löschen</button></div>
+      <input id="nc_sub" placeholder="Unterfach anlegen, z. B. Fach 1" style="flex:1;min-width:140px"><button onclick="addCont(${c.id})">+ Unterfach</button><button class="small" onclick="delCont(${c.id})">✕ ${W.e} löschen</button></div>
      <h3>Direkt enthaltene Artikel (${items.length})</h3>`;
     h+=items.length?'<div style="overflow:auto;max-height:46vh"><table class="ptab"><tr><th>Artikel</th><th>Soll</th><th>Gilt für</th><th>Verfall</th></tr>'+items.map(i=>{const a=A.arts[i.artikel_id];
       return `<tr><td><a href="#" onclick="selA=${i.artikel_id};go('artikel');return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}</td><td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td><td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td></tr>`;}).join('')+'</table></div>':'<div class="muted">Dieses Behältnis enthält selbst keine Artikel (nur Unterfächer).</div>';
@@ -175,8 +187,8 @@ function vBehaelter(){
   }
   return h+'</div></div>';
 }
-function addCont(parent){const el=$(parent?'#nc_sub':'#nc_top'),n=el.value.trim();if(!n)return alert('Bitte einen Namen angeben.');
-  api('/api/admin/container',{template_id:selT,parent_id:parent,name:n}).then(async r=>{selC=r.id;toast('Gespeichert');await reload();}).catch(e=>alert(e.message));}
+function addCont(parent,fz){const el=$(parent?'#nc_sub':'#nc_top'),n=el.value.trim();if(!n)return alert('Bitte einen Namen angeben.');
+  api('/api/admin/container',{template_id:selT,parent_id:parent,name:n,art:(!parent&&fz)?'Fahrzeugprüfung':undefined}).then(async r=>{selC=r.id;toast('Gespeichert');await reload();}).catch(e=>alert(e.message));}
 const moveCont=(id,d)=>wrap(api('/api/admin/container/'+id+'/move',{dir:d}));
 function delCont(id){if(confirm('Behältnis wirklich löschen?'))api('/api/admin/container/'+id,undefined,'DELETE').then(async()=>{selC=null;toast('Gelöscht');await reload();}).catch(e=>alert(e.message));}
 

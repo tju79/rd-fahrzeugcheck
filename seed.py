@@ -298,7 +298,7 @@ Div.;Bedienungsanleitungen
 '''
 
 TOP_MOBIL = {  # oberste Behältnisse: (Art, mobil, Standort)
-    "Fahrzeug": ("Bereich", 0, ""),
+    "Fahrzeug": ("Fahrzeugprüfung", 0, ""),
     "Fahrerraum": ("Bereich", 0, ""),
     "MANV / rote Mappe": ("Mappe", 1, "Fahrerraum"),
     "HNR / blaue Mappe": ("Mappe", 1, ""),

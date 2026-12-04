@@ -124,7 +124,7 @@ CHECK_PAGE = HEAD + """
 """ + COMMON_JS + """
 let S=null,cur=null,open={},draft={};
 const ST={ok:'OK',fehlt:'Fehlt',zu_wenig:'Zu wenig',abgelaufen:'Abgelaufen',defekt:'Defekt',na:'Nicht vorhanden'};
-async function load(){S=await api('/api/check/'+ID);await loadFehler();if(!cur||!S.tops.find(t=>t.id==cur))cur=S.tops[0].id;render();showWho();}
+async function load(){S=await api('/api/check/'+ID);await loadFehler();if(S.tops.length&&(!cur||!S.tops.find(t=>t.id==cur)))cur=S.tops[0].id;render();showWho();}
 async function poll(){
   if(!S)return;const a=document.activeElement;if(a&&['INPUT','TEXTAREA','SELECT'].includes(a.tagName))return;
   try{const st=await api('/api/check/'+ID+'/state');S.results=st.results;S.claims=st.claims;S.status=st.status;S.check.status=st.status;render();}catch(e){}
@@ -167,6 +167,7 @@ function render(){
   h+=`<div class="bar"><b>${done} / ${total}</b> Positionen erfasst<span class="muted">· Verfallsgrenze: ${esc(S.grenze)} (bis dahin ablaufende Artikel werden als „abgelaufen“ erfasst)</span></div><div class="tabs">`;
   h+=S.tops.map(t=>{const a=answered(t.id),n=topItems(t.id).length,cl=claimOf(t.id);
     return `<div class="tab ${cur==t.id?'act':''} ${a===n?'done':''}" onclick="cur=${t.id};render()">${esc(t.name)}<small>${a}/${n}${cl?' · '+esc(cl.bearbeiter)+(cl.state==='fertig'?' ✔':' …'):''}</small></div>`;}).join('')+'</div>';
+  if(!S.tops.length){$('#app').innerHTML=h+'<div class="card empty">In der Soll-Liste dieser Baureihe sind noch keine Artikel für diesen Fahrzeugtyp hinterlegt.</div>';return;}
   const t=S.tops.find(x=>x.id==cur),cl=claimOf(cur),me=myName(false);
   h+=`<div class="card"><h2 style="margin-top:0">${esc(t.name)} <span class="muted">(${esc(t.art)}${t.mobil?', mobil':''})</span></h2>`;
   if(t.mobil)h+=`<div class="hint">Standort im Fahrzeug: ${t.standort?'<b>'+esc(t.standort)+'</b>':'<i>noch nicht festgelegt – bitte in der Konfiguration eintragen</i>'}</div>`;
