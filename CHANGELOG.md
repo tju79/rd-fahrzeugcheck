@@ -2,6 +2,9 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.9.2 – 2026-12-04
+- Automatisches Deployen: nach dem Image-Bau stößt GitHub Dockhand per Webhook an
+
 ## 0.9.1 – 2026-12-04
 - Konfiguration neu gegliedert: Seitenmenü mit Untermenüs (Checkliste: Artikel, Behältnisse, Kategorien, Soll-Liste; Fahrzeuge: Regelfahrzeuge, Ersatzfahrzeuge, Fahrzeugtypen, Rettungswachen; System: Einstellungen, Benutzer)
 - Regel- und Ersatzfahrzeuge getrennt mit je eigener Anlegen-Maske; Anzahl je Menüpunkt, Pfadanzeige und gemerkter Menüpunkt beim Neuladen
