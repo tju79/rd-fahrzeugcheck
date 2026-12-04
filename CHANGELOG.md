@@ -2,6 +2,10 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.11.3 – 2026-12-04
+- Letzte Checks: neue Spalte „Mitarbeiter“ mit allen Beteiligten (Ersteller, Erfasser der Positionen, Bereichs-Übernahmen) und dem Namen, der den Check abgeschlossen hat
+- Kategorien: nach „Alle Artikel entfernen“ zählten Reste aus alten Checks weiter als Artikel und verhinderten das Löschen. Sie werden jetzt nicht mehr mitgezählt, und eine Kategorie lässt sich löschen (die Reste wandern in die erste verbleibende Kategorie; mindestens eine Kategorie bleibt bestehen)
+
 ## 0.11.2 – 2026-12-04
 - Quartalscheck: Beim Start wird zwischen Monatscheck und Quartalscheck gewählt. Der Quartalscheck hat einen eigenen, längeren Verfallsvorlauf (Standard 3 Monate, unter System einstellbar). Die Check-Art steht im Kopf des Checks, auf der Nachfüllseite und in der Liste der letzten Checks
 - Fahrzeugprüfung: Texte passend („Prüfpunkte“ statt „Artikel“); bei den Behältnissen erscheint der Hinweis „nur Unterfächer“ nur noch, wenn es wirklich Unterfächer gibt; bei der Fahrzeugprüfung entfällt er

@@ -306,6 +306,11 @@ def admin_page():
     return render_template_string(ADMIN_PAGE)
 
 
+# Artikel, die in der Konfiguration erscheinen: mit aktivem Ort oder noch ohne Ort.
+# Stammsätze, die nur noch in alten Checks vorkommen (Positionen deaktiviert), bleiben für die Historie, zählen aber nicht.
+SICHTBAR = "(id IN (SELECT artikel_id FROM item WHERE aktiv=1) OR id NOT IN (SELECT artikel_id FROM item))"
+
+
 def kat_liste():
     return {k["name"]: k["liste"] for k in q("SELECT name, liste FROM kategorie")}
 
@@ -314,8 +319,14 @@ def kat_liste():
 
 @app.get("/api/stamm")
 def api_stamm():
-    checks = q("SELECT c.id, c.typ, c.art, c.rufname, c.kennzeichen, c.datum, c.status, w.name AS wache "
+    checks = q("SELECT c.id, c.typ, c.art, c.rufname, c.kennzeichen, c.datum, c.status, c.erstellt_von, c.abgeschlossen_von, w.name AS wache "
                "FROM chk c LEFT JOIN wache w ON w.id=c.wache_id ORDER BY c.id DESC LIMIT 40")
+    for c in checks:
+        # alle Mitarbeiter, die am Check beteiligt waren: Ersteller, Erfasser einzelner Positionen, Bereichs-Übernahmen
+        namen = [c["erstellt_von"]] + [r["b"] for r in q(
+            "SELECT bearbeiter AS b FROM result WHERE check_id=? UNION SELECT bearbeiter FROM claim WHERE check_id=? ORDER BY 1",
+            (c["id"], c["id"]))]
+        c["mitarbeiter"] = list(dict.fromkeys(n for n in namen if n))
     return jsonify(typen=typen_info()[0], typen_kurz=typen_info()[1], wachen=q("SELECT * FROM wache ORDER BY CASE WHEN sort IS NULL THEN 1 ELSE 0 END, sort, name"),
                    rufnamen=q("SELECT * FROM rufname WHERE aktiv=1 ORDER BY name"), kennzeichen=q("SELECT * FROM kennzeichen WHERE aktiv=1 ORDER BY ersatz, kz"), bauart=BAUART,
                    baureihen=q("SELECT id, name, typen FROM template ORDER BY name"),
@@ -633,8 +644,8 @@ def api_admin():
                    rufnamen=q("SELECT r.*, (SELECT COUNT(*) FROM chk c WHERE c.rufname=r.name) AS n_checks FROM rufname r ORDER BY r.name"),
                    kennzeichen=q("SELECT k.*, (SELECT COUNT(*) FROM chk c WHERE c.kennzeichen=k.kz) AS n_checks FROM kennzeichen k ORDER BY k.bauart, k.ersatz, k.kz"),
                    typen=typen_info()[0], typen_kurz=typen_info()[1], typen_name=typen_info()[3], bauart_name=typen_info()[2],
-                   kategorien=q("SELECT k.*, (SELECT COUNT(*) FROM artikel a WHERE a.kategorie=k.name) AS n FROM kategorie k ORDER BY COALESCE(k.sort, 1000 + k.id), k.id"),
-                   artikel_alle=q("SELECT id, name, kategorie, bestellnr, lieferant FROM artikel WHERE id IN (SELECT artikel_id FROM item WHERE aktiv=1) OR id NOT IN (SELECT artikel_id FROM item)"),
+                   kategorien=q("SELECT k.*, (SELECT COUNT(*) FROM artikel a WHERE a.kategorie=k.name AND (a.id IN (SELECT artikel_id FROM item WHERE aktiv=1) OR a.id NOT IN (SELECT artikel_id FROM item))) AS n FROM kategorie k ORDER BY COALESCE(k.sort, 1000 + k.id), k.id"),
+                   artikel_alle=q("SELECT id, name, kategorie, bestellnr, lieferant FROM artikel WHERE " + SICHTBAR),
                    verfall_vorlauf=int(get_setting("verfall_vorlauf", "1")),
                    verfall_vorlauf_quartal=int(get_setting("verfall_vorlauf_quartal", "3")))
 
@@ -796,8 +807,13 @@ def api_kat_del(kid):
     k = q1("SELECT * FROM kategorie WHERE id=?", (kid,))
     if not k:
         abort(404)
-    if q1("SELECT 1 AS x FROM artikel WHERE kategorie=?", (k["name"],)):
+    if q1("SELECT 1 AS x FROM artikel WHERE kategorie=? AND " + SICHTBAR, (k["name"],)):
         return jsonify(error="Die Kategorie wird noch von Artikeln verwendet. Bitte zuerst die Artikel einer anderen Kategorie zuordnen."), 409
+    rest = q1("SELECT name FROM kategorie WHERE id<>? ORDER BY COALESCE(sort, 1000 + id), id", (kid,))
+    if not rest:
+        return jsonify(error="Mindestens eine Kategorie muss bestehen bleiben."), 409
+    # Stammsätze, die nur noch in alten Checks vorkommen, wandern in die erste verbleibende Kategorie
+    ex("UPDATE artikel SET kategorie=? WHERE kategorie=?", (rest["name"], k["name"]))
     ex("DELETE FROM kategorie WHERE id=?", (kid,))
     return jsonify(ok=True)
 
