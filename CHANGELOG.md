@@ -2,6 +2,10 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.9.1 – 2026-12-04
+- Konfiguration neu gegliedert: Seitenmenü mit Untermenüs (Checkliste: Artikel, Behältnisse, Kategorien, Soll-Liste; Fahrzeuge: Regelfahrzeuge, Ersatzfahrzeuge, Fahrzeugtypen, Rettungswachen; System: Einstellungen, Benutzer)
+- Regel- und Ersatzfahrzeuge getrennt mit je eigener Anlegen-Maske; Anzahl je Menüpunkt, Pfadanzeige und gemerkter Menüpunkt beim Neuladen
+
 ## 0.9.0 – 2026-12-02
 - Benutzerverwaltung mit drei Gruppen: Prüfer, Konfiguration/Leitung, Administrator
 - Optionale Anmeldung mit Office 365 (Microsoft Entra ID)

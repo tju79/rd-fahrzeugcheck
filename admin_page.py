@@ -2,6 +2,16 @@ from pages import COMMON_JS, HEAD
 
 EXTRA_CSS = """
 <style>
+.cfg{display:grid;grid-template-columns:230px 1fr;gap:18px;align-items:start}
+.snav{position:sticky;top:8px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px}
+.snav .grp{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:700;padding:12px 10px 4px}
+.snav .grp:first-child{padding-top:4px}
+.snav a{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-weight:600;font-size:16px;cursor:pointer}
+.snav a:hover{background:#f1f3f6}
+.snav a.act{background:var(--red);color:#fff}
+.snav a .n{font-size:12px;font-weight:700;opacity:.75}
+.crumb{color:var(--mut);font-size:14px;margin:0 0 6px}
+@media(max-width:1000px){.cfg{grid-template-columns:1fr}.snav{position:static;display:flex;flex-wrap:wrap;gap:4px;align-items:center}.snav .grp{padding:4px 8px 4px 4px}.snav a{padding:7px 12px;border:1px solid var(--line)}}
 .atabs{display:flex;gap:6px;border-bottom:2px solid var(--line);margin:8px 0 14px;flex-wrap:wrap}
 .atab{padding:10px 18px;cursor:pointer;font-weight:700;border-radius:10px 10px 0 0;color:var(--mut)}
 .atab.act{background:#fff;color:var(--red);border:1px solid var(--line);border-bottom:2px solid #fff;margin-bottom:-2px}
@@ -37,16 +47,21 @@ main{max-width:1600px!important}
 
 ADMIN_PAGE = HEAD.replace("</head>", EXTRA_CSS + "</head>") + """
 <h1>Konfiguration <span class="muted" style="font-size:15px">(am PC)</span></h1>
-<div class="atabs" id="tabs"></div>
-<div id="app" class="muted">Lade …</div>
+<div class="cfg"><nav class="snav" id="tabs"></nav><div id="content"><div id="crumb" class="crumb"></div><div id="app" class="muted">Lade …</div></div></div>
 {% raw %}<script>
 """ + COMMON_JS + """
 let TL={};
 const ARTEN=['Bereich','Schrank','Fach','Staufach','Tasche','Rucksack','Mappe','Modultasche'];
 const PRUEF=['Menge','Vorhanden','Funktion','Datum','Messwert','Gerätecheck'];
 let KATS=[];
-let A=null,tab='artikel',q='',fGilt='',fKat='',fVerf=false,fMehr=false,selA=null,selC=null;
-const tabs=[['artikel','Artikel'],['behaelter','Behältnisse'],['fahrzeuge','Rufnamen & Kennzeichen'],['liste','Soll-Liste & Version'],['allg','Wachen & Einstellungen']].concat(ME.rolle==='admin'?[['benutzer','Benutzer']]:[]);
+let A=null,tab=(location.hash||'').slice(1)||'artikel',q='',fGilt='',fKat='',fVerf=false,fMehr=false,selA=null,selC=null;
+const NAV=[
+ ['Checkliste',[['artikel','Artikel'],['behaelter','Behältnisse'],['kat','Kategorien'],['liste','Soll-Liste & Version']]],
+ ['Fahrzeuge',[['regel','Regelfahrzeuge'],['ersatz','Ersatzfahrzeuge'],['typen','Fahrzeugtypen'],['wachen','Rettungswachen']]],
+ ['System',[['sys','Einstellungen']].concat(ME.rolle==='admin'?[['benutzer','Benutzer']]:[])]];
+const VIEWS={artikel:()=>vArtikel(),behaelter:()=>vBehaelter(),kat:()=>vKat(),liste:()=>vListe(),regel:()=>{fzMode='regel';return vFz();},ersatz:()=>{fzMode='ersatz';return vFz();},typen:()=>vTypen(),wachen:()=>vWachen(),sys:()=>vSys(),benutzer:()=>vUsers()};
+const cnt=k=>!A?'':({artikel:Object.keys(A.arts||{}).length,kat:A.kategorien.length,regel:A.rufnamen.length,ersatz:A.kennzeichen.filter(x=>x.ersatz).length,typen:Object.keys(A.typen).length,wachen:A.wachen.length,benutzer:A.users?A.users.benutzer.length:''})[k]||'';
+function go(k){tab=k;try{history.replaceState(null,'','#'+k);}catch(e){}render();window.scrollTo(0,0);}
 
 async function load(){A=await api('/api/admin');if(ME.rolle==='admin')A.users=await api('/api/admin/benutzer');derive();render();showWho();}
 function derive(){
@@ -66,8 +81,11 @@ function derive(){
 function typesOf(i){const t=A.tpl[i.template_id];return i.gueltig==='alle'?t.typen.split(','):[i.gueltig];}
 const gl=a=>a.alle?'Alle Fahrzeuge':'nur '+[...a.types].map(t=>TL[t]||t).join(' + ');
 function render(){
-  $('#tabs').innerHTML=tabs.map(([k,v])=>`<div class="atab ${tab===k?'act':''}" onclick="tab='${k}';render()">${v}</div>`).join('');
-  $('#app').innerHTML=tab==='artikel'?vArtikel():tab==='behaelter'?vBehaelter():tab==='liste'?vListe():tab==='fahrzeuge'?vFz():tab==='benutzer'?vUsers():vAllg();
+  if(!VIEWS[tab])tab='artikel';
+  $('#tabs').innerHTML=NAV.map(([g,items])=>`<div class="grp">${g}</div>`+items.map(([k,v])=>`<a class="${tab===k?'act':''}" onclick="go('${k}')">${v}<span class="n">${cnt(k)}</span></a>`).join('')).join('');
+  const g=NAV.find(([g,it])=>it.some(x=>x[0]===tab));
+  $('#crumb').textContent=g?g[0]+' › '+g[1].find(x=>x[0]===tab)[1]:'';
+  $('#app').innerHTML=VIEWS[tab]();
 }
 
 /* ---------------- Artikel ---------------- */
@@ -137,7 +155,7 @@ function vBehaelter(){
      <div style="grid-column:1/-1"><label>Standort im Fahrzeug ${c.mobil?'(wird im Check angezeigt)':''}</label><input value="${esc(c.standort)}" placeholder="z. B. Deckenfach" onchange="cPatch(${c.id},{standort:this.value})"></div></div>
      <h3>Direkt enthaltene Artikel (${items.length})</h3>`;
     h+=items.length?'<div style="overflow:auto;max-height:46vh"><table class="ptab"><tr><th>Artikel</th><th>Soll</th><th>Gilt für</th><th>Verfall</th></tr>'+items.map(i=>{const a=A.arts[i.artikel_id];
-      return `<tr><td><a href="#" onclick="selA=${i.artikel_id};tab='artikel';render();return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}</td><td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td><td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td></tr>`;}).join('')+'</table></div>':'<div class="muted">Dieses Behältnis enthält selbst keine Artikel (nur Unterfächer).</div>';
+      return `<tr><td><a href="#" onclick="selA=${i.artikel_id};go('artikel');return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}</td><td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td><td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td></tr>`;}).join('')+'</table></div>':'<div class="muted">Dieses Behältnis enthält selbst keine Artikel (nur Unterfächer).</div>';
     h+=`<div class="bar"><b>Neu:</b><input id="nn" placeholder="Artikel" style="max-width:220px"><input id="ns" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addToC(${c.id})">Hinzufügen</button></div>`;
   }
   return h+'</div></div>';
@@ -160,9 +178,7 @@ function vFz(){
   const used=new Set(A.rufnamen.map(r=>r.regel_kz_id).filter(Boolean));
   const tOpt=(sel)=>ty.map(k=>`<option value="${k}" ${k===sel?'selected':''}>${esc(A.typen_kurz[k])}</option>`).join('');
   const wOpt=(sel)=>'<option value="">– wählen –</option>'+w.map(x=>`<option value="${x.id}" ${x.id===sel?'selected':''}>${esc(x.name)}</option>`).join('');
-  const mask=`<div class="card"><h2 style="margin-top:0">Neues Fahrzeug anlegen</h2>
-   <div class="bar" style="margin-top:0"><label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--ink)"><input type="radio" name="fm" style="width:20px;min-height:0" ${fzMode==='regel'?'checked':''} onchange="fzMode='regel';render()">Regelfahrzeug</label>
-    <label style="display:flex;gap:8px;align-items:center;margin:0;color:var(--ink)"><input type="radio" name="fm" style="width:20px;min-height:0" ${fzMode==='ersatz'?'checked':''} onchange="fzMode='ersatz';render()">Ersatzfahrzeug</label></div>
+  const mask=`<div class="card"><h2 style="margin-top:0">${fzMode==='regel'?'Neues Regelfahrzeug anlegen':'Neues Ersatzfahrzeug anlegen'}</h2>
    <p class="muted">${fzMode==='regel'?'Regelfahrzeug: fester Rufname mit Kennzeichen und Rettungswache.':'Ersatzfahrzeug: nur Kennzeichen je Bauart. Es steht beim Check als Alternative zum Regel-Kennzeichen zur Auswahl.'}</p>
    <div class="place"><div class="g">
    ${fzMode==='regel'?`<div><label>Fahrzeugtyp</label><select id="nf_typ">${tOpt('ktw')}</select></div>
@@ -186,10 +202,9 @@ function vFz(){
    ${k.n_checks?`<div class="hint" style="margin-top:6px">${k.n_checks} Check(s) vorhanden – bleiben unverändert.</div>`:''}</div>`;
   const ersatz=bn.map(([b,n])=>{const l=A.kennzeichen.filter(k=>k.bauart===b&&k.ersatz);return l.length?`<h3>${esc(n)}</h3>${l.map(krow).join('')}`:'';}).join('')||'<div class="empty">Noch keine Ersatzfahrzeuge.</div>';
   const orphan=A.kennzeichen.filter(k=>!k.ersatz&&!used.has(k.id));
-  return mask+`<div class="split" style="grid-template-columns:1fr 1fr">
-   <div class="card"><h2 style="margin-top:0">Regelfahrzeuge</h2>${regel}</div>
-   <div class="card"><h2 style="margin-top:0">Ersatzfahrzeuge</h2>${ersatz}
-   ${orphan.length?`<h3>Kennzeichen ohne Rufname</h3><p class="muted">Diese Kennzeichen gehören zu keinem Regelfahrzeug. Als Ersatzfahrzeug markieren oder löschen.</p>${orphan.map(k=>krow(k).replace('onchange="kzP('+k.id+',{aktiv:this.checked})">Aktiv</label>','onchange="kzP('+k.id+',{aktiv:this.checked})">Aktiv</label><label><input type="checkbox" onchange="kzP('+k.id+',{ersatz:this.checked})">Ersatz</label>')).join('')}`:''}</div></div>`;
+  if(fzMode==='regel')return mask+`<div class="card"><h2 style="margin-top:0">Regelfahrzeuge (${A.rufnamen.length})</h2>${regel}</div>`;
+  return mask+`<div class="card"><h2 style="margin-top:0">Ersatzfahrzeuge</h2>${ersatz}
+   ${orphan.length?`<h3>Kennzeichen ohne Rufname</h3><p class="muted">Diese Kennzeichen gehören zu keinem Regelfahrzeug. Als Ersatzfahrzeug markieren oder löschen.</p>${orphan.map(k=>krow(k).replace('onchange="kzP('+k.id+',{aktiv:this.checked})">Aktiv</label>','onchange="kzP('+k.id+',{aktiv:this.checked})">Aktiv</label><label><input type="checkbox" onchange="kzP('+k.id+',{ersatz:this.checked})">Ersatz</label>')).join('')}`:''}</div>`;
 }
 async function nfSave(){
   const kz=$('#nf_kz').value.trim().toUpperCase();
@@ -251,20 +266,26 @@ const uP=(id,p)=>wrap(api('/api/admin/benutzer/'+id,p,'PATCH'));
 function uPw(id){const p=prompt('Neues Passwort (mind. 8 Zeichen):');if(p)uP(id,{pw:p});}
 function uDel(id){if(confirm('Benutzer löschen? Bereits erfasste Checks bleiben unverändert.'))wrap(api('/api/admin/benutzer/'+id,undefined,'DELETE'));}
 function uAdd(){wrap(api('/api/admin/benutzer',{name:$('#nu_n').value,username:$('#nu_u').value,pw:$('#nu_p').value,rolle:$('#nu_r').value}));}
-function vAllg(){
+function vTypen(){
   return `<div class="card"><h2 style="margin-top:0">Fahrzeugtypen</h2><p class="muted">Reihenfolge, Bezeichnung und Kürzel, wie sie überall in der Anwendung angezeigt werden (z. B. im Dropdown beim Check). Bereits erfasste Checks zeigen automatisch die neue Schreibweise.</p>
    ${Object.keys(A.typen).map((k,ix,arr)=>`<div class="place"><div class="g"><div class="ck" style="grid-column:1/-1;gap:8px"><b>${ix+1}.</b><button class="small" ${ix===0?'disabled':''} onclick="typMove('${k}',-1)">▲ nach oben</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="typMove('${k}',1)">▼ nach unten</button></div><div class="f2"><label>Bezeichnung</label><input value="${esc(A.typen_name[k])}" onchange="typP('${k}',{name:this.value,kurz:A.typen_kurz['${k}']})"></div>
-    <div><label>Kürzel</label><input value="${esc(A.typen_kurz[k])}" onchange="typP('${k}',{name:A.typen_name['${k}'],kurz:this.value})"></div></div></div>`).join('')}</div>
-   <div class="card"><h2 style="margin-top:0">Rettungswachen (Dropdown beim Check)</h2>
+    <div><label>Kürzel</label><input value="${esc(A.typen_kurz[k])}" onchange="typP('${k}',{name:A.typen_name['${k}'],kurz:this.value})"></div></div></div>`).join('')}</div>`;
+}
+function vWachen(){
+  return `<div class="card"><h2 style="margin-top:0">Rettungswachen</h2><p class="muted">Diese Wachen stehen beim Start eines Checks und bei den Regelfahrzeugen zur Auswahl. Ein Umbenennen gilt auch für bereits erfasste Checks.</p>
    ${A.wachen.map(w=>`<div class="place"><div class="g"><div class="f2"><label>Name</label><input value="${esc(w.name)}" onchange="wP(${w.id},{name:this.value})"></div>
     <div class="ck"><button class="small" onclick="delW(${w.id})">✕ löschen</button></div></div></div>`).join('')}
-   <p><input id="nw" placeholder="Neue Wache" style="max-width:300px;display:inline-block"> <button onclick="addW()">Hinzufügen</button></p></div>
-   <div class="card"><h2 style="margin-top:0">Artikel-Kategorien</h2><p class="muted">Die Kategorie bestimmt, auf welcher Nachfüllliste ein Artikel erscheint: <b>Allgemein</b> = Materiallager, <b>Medikamente</b> = Medikamententresor. Eine Umbenennung gilt für alle Artikel der Kategorie.</p>
+   <p><input id="nw" placeholder="Neue Wache" style="max-width:300px;display:inline-block"> <button onclick="addW()">Hinzufügen</button></p></div>`;
+}
+function vKat(){
+  return `<div class="card"><h2 style="margin-top:0">Artikel-Kategorien</h2><p class="muted">Die Kategorie bestimmt, auf welcher Nachfüllliste ein Artikel erscheint: <b>Allgemein</b> = Materiallager, <b>Medikamente</b> = Medikamententresor. Eine Umbenennung gilt für alle Artikel der Kategorie.</p>
    ${A.kategorien.map(k=>`<div class="place"><div class="g"><div class="f2"><label>Name</label><input value="${esc(k.name)}" onchange="katP(${k.id},{name:this.value})"></div>
     <div><label>Nachfüllliste</label><select onchange="katP(${k.id},{liste:this.value})"><option ${k.liste==='Allgemein'?'selected':''} value="Allgemein">Allgemein (Materiallager)</option><option ${k.liste==='Medikamente'?'selected':''} value="Medikamente">Medikamente (Tresor)</option></select></div>
     <div class="ck"><span class="muted">${k.n} Artikel</span><button class="small" onclick="katDel(${k.id})">✕</button></div></div></div>`).join('')}
-   <p><input id="nk" placeholder="Neue Kategorie" style="max-width:260px;display:inline-block"> <button onclick="katAdd()">Hinzufügen</button></p></div>
-   <div class="card"><h2 style="margin-top:0">Verfallsvorlauf</h2><label>Monate (0 = nur laufender Monat, 1 = auch Folgemonat)</label>
+   <p><input id="nk" placeholder="Neue Kategorie" style="max-width:260px;display:inline-block"> <button onclick="katAdd()">Hinzufügen</button></p></div>`;
+}
+function vSys(){
+  return `<div class="card"><h2 style="margin-top:0">Verfallsvorlauf</h2><label>Monate (0 = nur laufender Monat, 1 = auch Folgemonat)</label>
    <input type="number" min="0" max="6" value="${A.verfall_vorlauf}" style="max-width:120px" onchange="api('/api/admin/setting',{key:'verfall_vorlauf',value:this.value}).then(()=>toast('Gespeichert'))"></div>`;
 }
 
