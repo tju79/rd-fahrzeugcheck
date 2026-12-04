@@ -2,6 +2,10 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.17.0 – 2026-12-04
+- Artikel: Die Filter orientieren sich an der aktuellen Auswahl. Jeder Filter zeigt die Zahl der passenden Artikel, Filter ohne Treffer werden ausgeblendet (außer dem gerade gewählten). Die farbige Kennzeichnung der Kategorie richtet sich nach der zugeordneten Nachfüllliste statt nach einem festen Listennamen
+- Sortieren per Maus: Am Griff ⠿ lassen sich Behältnisse (innerhalb derselben Ebene, samt Unterfächern), die Artikel eines Behältnisses sowie Fahrzeugtypen, Rettungswachen, Kategorien und Nachfülllisten per Drag & Drop verschieben. Die Pfeile ▲▼ bleiben erhalten. Die Reihenfolge der Artikel eines Behältnisses bestimmt auch die Reihenfolge im Check
+
 ## 0.16.0 – 2026-12-04
 - Prüfprotokoll als PDF für jeden digitalen Check (Nachweis fürs Archiv): Kopfdaten mit Fahrzeug, Wache, Datum, Soll-Liste und Mitarbeitern, Ergebnisübersicht, je Bereich alle Positionen mit Ergebnis, Ist, Verfall und Bemerkung (Mängel rot, nicht erfasste gelb) samt Abzeichnung des Bereichs, Mängel mit Nachfüllung und Weitergabe, freie Fehlermeldungen. Aufrufbar im Check, auf der Nachfüllseite und im Archiv („PDF“)
 

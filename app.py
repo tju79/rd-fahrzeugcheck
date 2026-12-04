@@ -1296,6 +1296,39 @@ def api_container_del(cid):
     return jsonify(ok=True)
 
 
+def _reorder_slots(table, ids, same):
+    """Neue Reihenfolge für Geschwister: die vorhandenen sort-Werte werden in der neuen Reihenfolge neu vergeben."""
+    ids = [int(x) for x in ids]
+    rows = q("SELECT id, sort FROM %s WHERE id IN (%s)" % (table, ",".join("?" * len(ids))), ids) if ids else []
+    if len(rows) != len(ids) or len(set(ids)) != len(ids) or not same(rows):
+        return jsonify(error="Ungültige Reihenfolge."), 400
+    slots = sorted((r["sort"] if r["sort"] is not None else 0) for r in rows)
+    if len(set(slots)) != len(slots):
+        slots = list(range(len(ids)))
+    for sid, srt in zip(ids, slots):
+        db().execute("UPDATE %s SET sort=? WHERE id=?" % table, (srt, sid))
+    db().commit()
+    return jsonify(ok=True)
+
+
+@app.post("/api/admin/container-reihenfolge")
+def api_container_order():
+    ids = request.get_json(force=True).get("order") or []
+    rows = q("SELECT template_id, parent_id FROM container WHERE id IN (%s)" % ",".join("?" * len(ids)), [int(x) for x in ids]) if ids else []
+    if len({(r["template_id"], r["parent_id"]) for r in rows}) > 1:
+        return jsonify(error="Ungültige Reihenfolge."), 400
+    return _reorder_slots("container", ids, lambda r: True)
+
+
+@app.post("/api/admin/item-reihenfolge")
+def api_item_order():
+    ids = request.get_json(force=True).get("order") or []
+    rows = q("SELECT template_id, container_id FROM item WHERE id IN (%s)" % ",".join("?" * len(ids)), [int(x) for x in ids]) if ids else []
+    if len({(r["template_id"], r["container_id"]) for r in rows}) > 1:
+        return jsonify(error="Ungültige Reihenfolge."), 400
+    return _reorder_slots("item", ids, lambda r: True)
+
+
 @app.post("/api/admin/container/<int:cid>/move")
 def api_container_move(cid):
     c = q1("SELECT * FROM container WHERE id=?", (cid,))

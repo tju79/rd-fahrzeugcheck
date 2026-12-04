@@ -30,6 +30,8 @@ EXTRA_CSS = """
 .sticky{position:sticky;top:8px}
 .tree .li{padding-left:calc(8px + var(--d,0) * 18px)}
 .ptab td,.ptab th{font-size:14px}
+.grip{cursor:grab;color:#8a93a0;padding:0 6px 0 2px;user-select:none;font-size:18px;line-height:1;width:22px;display:inline-block;flex:none}.grip:hover{color:var(--blue)}
+.dragging{opacity:.4}.drop-before{box-shadow:0 -3px 0 #2a6df4}.drop-after{box-shadow:0 3px 0 #2a6df4}tr.drop-before td{box-shadow:inset 0 3px 0 #2a6df4}tr.drop-after td{box-shadow:inset 0 -3px 0 #2a6df4}
 .ptab select,.ptab input{min-height:34px;padding:4px 6px;font-size:14px}.ptab select{min-width:120px}
 main{max-width:1600px!important}
 .badge{white-space:nowrap}
@@ -99,27 +101,29 @@ function render(){
 }
 
 /* ---------------- Artikel ---------------- */
-function filtered(){
+/* skip: Filtergruppe, die bei der Zählung der Chips ausgelassen wird (gilt|kat|verf|mehr) – so zeigt jeder Chip, wie viele Treffer er zur aktuellen Auswahl hätte */
+function filtered(skip){
   const s=q.trim().toLowerCase();
   return Object.values(A.arts).filter(a=>{
     if(s&&!a.name.toLowerCase().includes(s))return false;
-    if(fGilt==='alle'&&!a.alle)return false;
-    if(fGilt.startsWith('nur:')){const t=fGilt.slice(4);if(!(a.types.size===1&&a.types.has(t)))return false;}
-    if(fKat&&a.kategorie!==fKat)return false;
-    if(fVerf&&!a.verf)return false;
-    if(fMehr&&a.items.length<2)return false;
+    if(skip!=='gilt'){
+      if(fGilt==='alle'&&!a.alle)return false;
+      if(fGilt.startsWith('nur:')){const t=fGilt.slice(4);if(!(a.types.size===1&&a.types.has(t)))return false;}}
+    if(skip!=='kat'&&fKat&&a.kategorie!==fKat)return false;
+    if(skip!=='verf'&&fVerf&&!a.verf)return false;
+    if(skip!=='mehr'&&fMehr&&a.items.length<2)return false;
     return true;}).sort((x,y)=>x.name.localeCompare(y.name,'de'));
 }
 function vArtikel(){
-  const L=filtered(),tot=Object.keys(A.arts).length,nAll=Object.values(A.arts).filter(a=>a.alle).length;
-  const chip=(on,lbl,js,cls)=>`<span class="chip ${cls||''} ${on?'on':''}" onclick="${js}">${lbl}</span>`;
+  const L=filtered(),LG=filtered('gilt'),LK=filtered('kat'),LV=filtered('verf'),LM=filtered('mehr');
+  const chip=(on,lbl,js,cls,n)=>(n===0&&!on)?'':`<span class="chip ${cls||''} ${on?'on':''}" onclick="${js}">${lbl}${n==null?'':' <small>('+n+')</small>'}</span>`;
   let h=`<div class="split"><div class="pane"><div class="bar"><input placeholder="Artikel suchen …" value="${esc(q)}" oninput="q=this.value;keepFocus(this)" id="srch" style="flex:1"><button onclick="newArt=!newArt;render()">${newArt?'Abbrechen':'+ Neuer Artikel'}</button></div>${newArt?newArtForm():''}
-   <div class="chipbar">${chip(fGilt==='','Alle ('+tot+')',"fGilt='';render()")}${chip(fGilt==='alle','✔ Auf allen Fahrzeugen ('+nAll+')',"fGilt='alle';render()",'all')}${A.types.length>1?A.types.map(t=>chip(fGilt==='nur:'+t,'nur '+(TL[t]||t),"fGilt='nur:"+t+"';render()")).join(''):''}</div>
-   <div class="chipbar">${chip(fKat==='','Alle Kategorien',"fKat='';render()")}${KATS.map(k=>chip(fKat===k,k,"fKat='"+k+"';render()")).join('')}${chip(fVerf,'Mit Verfallsdatum',"fVerf=!fVerf;render()")}${chip(fMehr,'An mehreren Orten',"fMehr=!fMehr;render()")}</div>
+   <div class="chipbar">${chip(fGilt==='','Alle',"fGilt='';render()",'',LG.length)}${chip(fGilt==='alle','✔ Auf allen Fahrzeugen',"fGilt='alle';render()",'all',LG.filter(a=>a.alle).length)}${A.types.length>1?A.types.map(t=>chip(fGilt==='nur:'+t,'nur '+(TL[t]||t),"fGilt='nur:"+t+"';render()",'',LG.filter(a=>a.types.size===1&&a.types.has(t)).length)).join(''):''}</div>
+   <div class="chipbar">${chip(fKat==='','Alle Kategorien',"fKat='';render()",'',LK.length)}${KATS.map(k=>chip(fKat===k,k,"fKat='"+k.replace(/'/g,"\\'")+"';render()",'',LK.filter(a=>a.kategorie===k).length)).join('')}${chip(fVerf,'Mit Verfallsdatum',"fVerf=!fVerf;render()",'',LV.filter(a=>a.verf).length)}${chip(fMehr,'An mehreren Orten',"fMehr=!fMehr;render()",'',LM.filter(a=>a.items.length>=2).length)}</div>
    <div class="muted">${L.length} Artikel</div><div class="list">`;
   h+=L.map(a=>`<div class="li ${selA===a.id?'sel':''}" onclick="selA=${a.id};render()"><span class="n">${esc(a.name)}</span>`
     +(a.alle?'<span class="badge b-all">Alle Fahrzeuge</span>':`<span class="badge b-part">${esc(gl(a))}</span>`)
-    +(A.kl[a.kategorie]==='Medikamente'?`<span class="badge b-med">${esc(a.kategorie)}</span>`:a.kategorie!=='Allgemein'?`<span class="badge b-hyg">${esc(a.kategorie)}</span>`:'')
+    +(A.kl[a.kategorie]!==(A.nachlisten[0]||{}).name?`<span class="badge b-med">${esc(a.kategorie)}</span>`:a.kategorie!=='Allgemein'?`<span class="badge b-hyg">${esc(a.kategorie)}</span>`:'')
     +`<span class="m">${a.items.length} Ort${a.items.length===1?'':'e'} · ${a.soll||'–'}×</span></div>`).join('')||'<div class="empty">Keine Treffer.</div>';
   h+='</div></div><div class="pane sticky">'+(A.arts[selA]?aDetail(A.arts[selA]):'<div class="empty">Artikel links anklicken, um alle Orte und Sollmengen zu sehen und zu ändern.</div>')+'</div></div>';
   return h;
@@ -175,7 +179,7 @@ function vBehaelter(fz){
    +`<div class="muted" style="margin-top:6px">${conts.length} ${W.n}. Anklicken zeigt den Inhalt.</div>
    <div class="bar"><input id="nc_top" placeholder="${W.neu}" style="flex:1;min-width:160px"><button onclick="addCont(null,${fz?1:0})">+ Anlegen</button></div>
    <div class="list tree">`
-   +(rows.map(([c,d])=>`<div class="li ${selC===c.id?'sel':''}" style="--d:${d}" onclick="selC=${c.id};render()"><span class="n">${esc(c.name)}</span>${c.mobil?'<span class="badge b-part">mobil</span>':''}<span class="m">${cnt(c.id)} Pos.</span></div>`).join('')||`<div class="empty">Noch keine ${W.n}. Oben das erste anlegen.</div>`)
+   +(rows.map(([c,d])=>`<div class="li ${selC===c.id?'sel':''}" style="--d:${d}" data-sort="container" data-group="${c.parent_id||0}" data-id="${c.id}" onclick="selC=${c.id};render()"><span class="grip" title="Ziehen zum Sortieren">⠿</span><span class="n">${esc(c.name)}</span>${c.mobil?'<span class="badge b-part">mobil</span>':''}<span class="m">${cnt(c.id)} Pos.</span></div>`).join('')||`<div class="empty">Noch keine ${W.n}. Oben das erste anlegen.</div>`)
    +'</div></div><div class="pane sticky">';
   const c=byId[selC];
   if(!c)h+=`<div class="empty">${W.e} links anklicken.</div>`;
@@ -190,7 +194,7 @@ function vBehaelter(fz){
       <input id="nc_sub" placeholder="${fz?'Unterpunkt anlegen, z. B. Beleuchtung':'Unterfach anlegen, z. B. Fach 1'}" style="flex:1;min-width:140px"><button onclick="addCont(${c.id})">${fz?'+ Unterpunkt':'+ Unterfach'}</button><button class="small" onclick="delCont(${c.id})">✕ ${W.e} löschen</button></div>
      <h3>${fz?'Prüfpunkte':'Direkt enthaltene Artikel'} (${items.length})</h3>`;
     h+=items.length?'<div style="overflow:auto;max-height:46vh"><table class="ptab"><tr><th>'+(fz?'Prüfpunkt':'Artikel')+'</th><th>Soll</th><th>Gilt für</th><th>Verfall</th></tr>'+items.map(i=>{const a=A.arts[i.artikel_id];
-      return `<tr><td><a href="#" onclick="selA=${i.artikel_id};go('artikel');return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}</td><td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td><td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td></tr>`;}).join('')+'</table></div>':`<div class="muted">${kids(c.id).length?(fz?'':'Dieses Behältnis enthält selbst keine Artikel, nur Unterfächer.'):(fz?'Noch keine Prüfpunkte hinterlegt.':'Noch keine Artikel hinterlegt.')}</div>`;
+      return `<tr data-sort="item" data-group="${c.id}" data-id="${i.id}"><td><span class="grip" title="Ziehen zum Sortieren">⠿</span><a href="#" onclick="selA=${i.artikel_id};go('artikel');return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}</td><td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td><td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td></tr>`;}).join('')+'</table></div>':`<div class="muted">${kids(c.id).length?(fz?'':'Dieses Behältnis enthält selbst keine Artikel, nur Unterfächer.'):(fz?'Noch keine Prüfpunkte hinterlegt.':'Noch keine Artikel hinterlegt.')}</div>`;
     h+=`<div class="bar"><b>Neu:</b><input id="nn" placeholder="${fz?'Prüfpunkt, z. B. Ölstand':'Artikel'}" style="max-width:240px"><input id="ns" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addToC(${c.id})">Hinzufügen</button></div>`;
   }
   return h+'</div></div>';
@@ -335,24 +339,24 @@ function uDel(id){if(confirm('Benutzer löschen? Bereits erfasste Checks bleiben
 function uAdd(){wrap(api('/api/admin/benutzer',{name:$('#nu_n').value,username:$('#nu_u').value,pw:$('#nu_p').value,rolle:$('#nu_r').value}));}
 function vTypen(){
   return `<div class="card"><h2 style="margin-top:0">Fahrzeugtypen</h2><p class="muted">Reihenfolge, Bezeichnung und Kürzel, wie sie überall in der Anwendung angezeigt werden (z. B. im Dropdown beim Check). Bereits erfasste Checks zeigen automatisch die neue Schreibweise.</p>
-   <div class="lrow muted" style="font-size:.85em"><span style="width:26px"></span><span class="grow">Bezeichnung</span><span style="width:110px">Kürzel</span><span style="width:96px"></span></div>
-   ${Object.keys(A.typen).map((k,ix,arr)=>`<div class="lrow"><b style="width:26px">${ix+1}.</b><input class="grow" value="${esc(A.typen_name[k])}" onchange="typP('${k}',{name:this.value,kurz:A.typen_kurz['${k}']})" aria-label="Bezeichnung"><input style="width:110px" value="${esc(A.typen_kurz[k])}" onchange="typP('${k}',{name:A.typen_name['${k}'],kurz:this.value})" aria-label="Kürzel"><button class="small" ${ix===0?'disabled':''} onclick="typMove('${k}',-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="typMove('${k}',1)" title="nach unten">▼</button></div>`).join('')}</div>`;
+   <div class="lrow muted" style="font-size:.85em"><span class="grip" style="visibility:hidden">⠿</span><span style="width:26px"></span><span class="grow">Bezeichnung</span><span style="width:110px">Kürzel</span><span style="width:96px"></span></div>
+   ${Object.keys(A.typen).map((k,ix,arr)=>`<div class="lrow" data-sort="typ" data-group="" data-id="${k}"><span class="grip" title="Ziehen zum Sortieren">⠿</span><b style="width:26px">${ix+1}.</b><input class="grow" value="${esc(A.typen_name[k])}" onchange="typP('${k}',{name:this.value,kurz:A.typen_kurz['${k}']})" aria-label="Bezeichnung"><input style="width:110px" value="${esc(A.typen_kurz[k])}" onchange="typP('${k}',{name:A.typen_name['${k}'],kurz:this.value})" aria-label="Kürzel"><button class="small" ${ix===0?'disabled':''} onclick="typMove('${k}',-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="typMove('${k}',1)" title="nach unten">▼</button></div>`).join('')}</div>`;
 }
 function vWachen(){
   return `<div class="card"><h2 style="margin-top:0">Rettungswachen</h2><p class="muted">Diese Wachen stehen beim Start eines Checks und bei den Regelfahrzeugen zur Auswahl, in dieser Reihenfolge (▲▼ zum Verschieben). Ein Umbenennen gilt auch für bereits erfasste Checks.</p>
-   ${A.wachen.map((w,ix,arr)=>`<div class="lrow"><input class="grow" value="${esc(w.name)}" onchange="wP(${w.id},{name:this.value})" aria-label="Name"><button class="small" ${ix===0?'disabled':''} onclick="moveSort('wache',${w.id},-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="moveSort('wache',${w.id},1)" title="nach unten">▼</button><button class="small" onclick="delW(${w.id})" title="Wache löschen">✕</button></div>`).join('')}
+   ${A.wachen.map((w,ix,arr)=>`<div class="lrow" data-sort="wache" data-group="" data-id="${w.id}"><span class="grip" title="Ziehen zum Sortieren">⠿</span><input class="grow" value="${esc(w.name)}" onchange="wP(${w.id},{name:this.value})" aria-label="Name"><button class="small" ${ix===0?'disabled':''} onclick="moveSort('wache',${w.id},-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="moveSort('wache',${w.id},1)" title="nach unten">▼</button><button class="small" onclick="delW(${w.id})" title="Wache löschen">✕</button></div>`).join('')}
    <p><input id="nw" placeholder="Neue Wache" style="max-width:300px;display:inline-block"> <button onclick="addW()">Hinzufügen</button></p></div>`;
 }
 function vKat(){
   return `<div class="card"><h2 style="margin-top:0">Artikel-Kategorien</h2><p class="muted">Die Kategorie bestimmt, auf welcher Nachfüllliste ein Artikel erscheint. Die Listen (Name, Entnahmeort, Bestelltitel) pflegst du unter <a href="#nachl" onclick="go('nachl');return false">Nachfülllisten</a>. Eine Umbenennung der Kategorie gilt für alle Artikel. Mit ▲▼ legst du die Reihenfolge in Auswahl und Filtern fest.</p>
-   <div class="lrow muted" style="font-size:.85em"><span class="grow">Kategorie</span><span style="width:230px">Nachfüllliste (Entnahme)</span><span class="num">Artikel</span><span style="width:124px;text-align:center">Ordnen / Löschen</span></div>
-   ${A.kategorien.map((k,ix,arr)=>`<div class="lrow"><input class="grow" value="${esc(k.name)}" onchange="katP(${k.id},{name:this.value})" aria-label="Name"><select style="max-width:230px" onchange="katP(${k.id},{liste:this.value})" aria-label="Nachfüllliste">${A.nachlisten.map(l=>`<option value="${esc(l.name)}" ${k.liste===l.name?'selected':''}>${esc(l.name)}${l.entnahme?' ('+esc(l.entnahme)+')':''}</option>`).join('')}</select><span class="muted num">${k.n} Artikel</span><button class="small" ${ix===0?'disabled':''} onclick="moveSort('kategorie',${k.id},-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="moveSort('kategorie',${k.id},1)" title="nach unten">▼</button><button class="small" onclick="katDel(${k.id})" title="Kategorie löschen">✕</button></div>`).join('')}
+   <div class="lrow muted" style="font-size:.85em"><span class="grip" style="visibility:hidden">⠿</span><span class="grow">Kategorie</span><span style="width:230px">Nachfüllliste (Entnahme)</span><span class="num">Artikel</span><span style="width:124px;text-align:center">Ordnen / Löschen</span></div>
+   ${A.kategorien.map((k,ix,arr)=>`<div class="lrow" data-sort="kategorie" data-group="" data-id="${k.id}"><span class="grip" title="Ziehen zum Sortieren">⠿</span><input class="grow" value="${esc(k.name)}" onchange="katP(${k.id},{name:this.value})" aria-label="Name"><select style="max-width:230px" onchange="katP(${k.id},{liste:this.value})" aria-label="Nachfüllliste">${A.nachlisten.map(l=>`<option value="${esc(l.name)}" ${k.liste===l.name?'selected':''}>${esc(l.name)}${l.entnahme?' ('+esc(l.entnahme)+')':''}</option>`).join('')}</select><span class="muted num">${k.n} Artikel</span><button class="small" ${ix===0?'disabled':''} onclick="moveSort('kategorie',${k.id},-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="moveSort('kategorie',${k.id},1)" title="nach unten">▼</button><button class="small" onclick="katDel(${k.id})" title="Kategorie löschen">✕</button></div>`).join('')}
    <p><input id="nk" placeholder="Neue Kategorie" style="max-width:260px;display:inline-block"> <button onclick="katAdd()">Hinzufügen</button></p></div>`;
 }
 function vNachl(){
   return `<div class="card"><h2 style="margin-top:0">Nachfülllisten</h2><p class="muted">Beim Nachfüllen eines Checks und in der Bestellung wird jede Liste getrennt geführt. <b>Entnahme aus</b> sagt, wo das Material geholt wird. Der <b>Titel der Bestellung</b> steht als Überschrift auf der Bestellseite und beim „Als Text kopieren“. Welche Kategorie zu welcher Liste gehört, stellst du unter Kategorien ein.</p>
-   <div class="lrow muted" style="font-size:.85em"><span style="width:160px">Name der Liste</span><span style="width:150px">Entnahme aus</span><span style="width:200px">E-Mail an (Resteliste)</span><span class="grow">Titel der Bestellung</span><span class="num">Kategorien</span><span style="width:124px;text-align:center">Ordnen / Löschen</span></div>
-   ${A.nachlisten.map((l,ix,arr)=>`<div class="lrow"><input style="width:160px" value="${esc(l.name)}" onchange="nlP(${l.id},{name:this.value})" aria-label="Name"><input style="width:150px" value="${esc(l.entnahme)}" placeholder="z. B. Materiallager" onchange="nlP(${l.id},{entnahme:this.value})" aria-label="Entnahme aus"><input style="width:200px" value="${esc(l.mail_an||'')}" placeholder="name@domain.de; weitere" onchange="nlP(${l.id},{mail_an:this.value})" aria-label="E-Mail-Empfänger"><input class="grow" value="${esc(l.titel)}" onchange="nlP(${l.id},{titel:this.value})" aria-label="Titel der Bestellung"><span class="muted num">${l.n}</span><button class="small" ${ix===0?'disabled':''} onclick="moveSort('nachliste',${l.id},-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="moveSort('nachliste',${l.id},1)" title="nach unten">▼</button><button class="small" onclick="nlDel(${l.id})" title="Liste löschen">✕</button></div>`).join('')}
+   <div class="lrow muted" style="font-size:.85em"><span class="grip" style="visibility:hidden">⠿</span><span style="width:160px">Name der Liste</span><span style="width:150px">Entnahme aus</span><span style="width:200px">E-Mail an (Resteliste)</span><span class="grow">Titel der Bestellung</span><span class="num">Kategorien</span><span style="width:124px;text-align:center">Ordnen / Löschen</span></div>
+   ${A.nachlisten.map((l,ix,arr)=>`<div class="lrow" data-sort="nachliste" data-group="" data-id="${l.id}"><span class="grip" title="Ziehen zum Sortieren">⠿</span><input style="width:160px" value="${esc(l.name)}" onchange="nlP(${l.id},{name:this.value})" aria-label="Name"><input style="width:150px" value="${esc(l.entnahme)}" placeholder="z. B. Materiallager" onchange="nlP(${l.id},{entnahme:this.value})" aria-label="Entnahme aus"><input style="width:200px" value="${esc(l.mail_an||'')}" placeholder="name@domain.de; weitere" onchange="nlP(${l.id},{mail_an:this.value})" aria-label="E-Mail-Empfänger"><input class="grow" value="${esc(l.titel)}" onchange="nlP(${l.id},{titel:this.value})" aria-label="Titel der Bestellung"><span class="muted num">${l.n}</span><button class="small" ${ix===0?'disabled':''} onclick="moveSort('nachliste',${l.id},-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="moveSort('nachliste',${l.id},1)" title="nach unten">▼</button><button class="small" onclick="nlDel(${l.id})" title="Liste löschen">✕</button></div>`).join('')}
    <div class="bar" style="margin-top:12px"><input id="nl_n" placeholder="Neue Liste, z. B. Sauerstofflager" style="max-width:260px"><input id="nl_e" placeholder="Entnahme aus" style="max-width:200px"><button onclick="nlAdd()">Hinzufügen</button></div></div>`;
 }
 const nlP=(id,p)=>wrap(api('/api/admin/nachliste/'+id,p,'PATCH'));
@@ -402,6 +406,24 @@ async function merge(id){const to=$('#mrg').value;if(!to)return alert('Bitte Zie
 function addPlace(aid){const a=A.arts[aid];wrap(api('/api/admin/item',{container_id:$('#addc').value,name:a.name,soll:$('#adds').value}));}
 function addToC(cid){const n=$('#nn').value.trim();if(!n)return;wrap(api('/api/admin/item',{container_id:cid,name:n,soll:$('#ns').value}));}
 function typMove(k,d){const o=Object.keys(A.typen),i=o.indexOf(k),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];wrap(api('/api/admin/fahrzeugtyp-reihenfolge',{order:o}));}
+/* Sortieren per Maus: Griff ⠿ ziehen, innerhalb derselben Gruppe (data-sort + data-group) */
+let DR=null;
+document.addEventListener('mousedown',e=>{const g=e.target.closest&&e.target.closest('.grip');if(g){const r=g.closest('[data-sort]');if(r)r.draggable=true;}});
+document.addEventListener('dragstart',e=>{const r=e.target.closest&&e.target.closest('[data-sort]');if(!r||!r.draggable)return;DR=r;r.classList.add('dragging');e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',r.dataset.id);}catch(x){}});
+function dropClear(){document.querySelectorAll('.drop-before,.drop-after').forEach(x=>x.classList.remove('drop-before','drop-after'));}
+document.addEventListener('dragover',e=>{if(!DR)return;const t=e.target.closest&&e.target.closest('[data-sort]');if(!t||t===DR||t.dataset.sort!==DR.dataset.sort||t.dataset.group!==DR.dataset.group)return;e.preventDefault();dropClear();const b=t.getBoundingClientRect();t.classList.add(e.clientY>b.top+b.height/2?'drop-after':'drop-before');});
+document.addEventListener('dragend',()=>{if(DR){DR.classList.remove('dragging');DR.draggable=false;}DR=null;dropClear();});
+document.addEventListener('drop',e=>{
+  if(!DR)return;const t=e.target.closest&&e.target.closest('[data-sort]');
+  if(!t||t===DR||t.dataset.sort!==DR.dataset.sort||t.dataset.group!==DR.dataset.group)return;e.preventDefault();
+  const what=DR.dataset.sort,grp=DR.dataset.group,after=t.classList.contains('drop-after');
+  const ids=[...document.querySelectorAll('[data-sort="'+what+'"][data-group="'+grp+'"]')].map(x=>x.dataset.id).filter(x=>x!==DR.dataset.id);
+  const at=ids.indexOf(t.dataset.id)+(after?1:0);ids.splice(at,0,DR.dataset.id);
+  DR.classList.remove('dragging');DR.draggable=false;DR=null;dropClear();
+  const conv=what==='typ'?ids:ids.map(Number);
+  const url=what==='container'?'/api/admin/container-reihenfolge':what==='item'?'/api/admin/item-reihenfolge':'/api/admin/'+(what==='typ'?'fahrzeugtyp':what)+'-reihenfolge';
+  wrap(api(url,{order:conv}));
+});
 function moveSort(what,id,d){const list=what==='wache'?A.wachen:what==='nachliste'?A.nachlisten:A.kategorien,o=list.map(x=>x.id),i=o.indexOf(id),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];wrap(api('/api/admin/'+what+'-reihenfolge',{order:o}));}
 const wP=(id,p)=>wrap(api('/api/admin/wache/'+id,p,'PATCH'));
 const typP=(k,p)=>wrap(api('/api/admin/fahrzeugtyp/'+k,p,'PATCH'));
