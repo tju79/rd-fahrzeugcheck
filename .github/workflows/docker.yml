@@ -31,3 +31,16 @@ jobs:
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:${{ github.sha }}
+      - name: Dockhand benachrichtigen (automatisch deployen)
+        env:
+          HOOK: ${{ secrets.DOCKHAND_WEBHOOK_URL }}
+          SECRET: ${{ secrets.DOCKHAND_WEBHOOK_SECRET }}
+        if: ${{ env.HOOK != '' }}
+        run: |
+          BODY='{"ref":"refs/heads/main","repository":{"full_name":"${{ github.repository }}"}}'
+          if [ -n "$SECRET" ]; then
+            SIG="sha256=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$SECRET" | sed 's/^.* //')"
+            curl -fsS --retry 3 -X POST "$HOOK" -H "Content-Type: application/json" -H "X-GitHub-Event: push" -H "X-Hub-Signature-256: $SIG" -d "$BODY"
+          else
+            curl -fsS --retry 3 -X POST "$HOOK" -H "Content-Type: application/json" -H "X-GitHub-Event: push" -d "$BODY"
+          fi
