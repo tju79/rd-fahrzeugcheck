@@ -2,6 +2,9 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.11.4 – 2026-12-04
+- Vorbereitung Prüfbogen als PDF: PDF-Bibliothek (ReportLab) im Image installiert und ein Baustein zum Erzeugen des Bogens abgelegt. Noch nicht in der Oberfläche sichtbar; Layout und Einbindung folgen
+
 ## 0.11.3 – 2026-12-04
 - Letzte Checks: neue Spalte „Mitarbeiter“ mit allen Beteiligten (Ersteller, Erfasser der Positionen, Bereichs-Übernahmen) und dem Namen, der den Check abgeschlossen hat
 - Kategorien: nach „Alle Artikel entfernen“ zählten Reste aus alten Checks weiter als Artikel und verhinderten das Löschen. Sie werden jetzt nicht mehr mitgezählt, und eine Kategorie lässt sich löschen (die Reste wandern in die erste verbleibende Kategorie; mindestens eine Kategorie bleibt bestehen)
