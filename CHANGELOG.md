@@ -2,6 +2,11 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.11.1 – 2026-12-04
+- Optik der Konfiguration überarbeitet: Formularfelder ordnen sich in einer Zeile an, Knöpfe brechen nicht mehr um, nichts wird am Rand abgeschnitten, Artikelliste übersichtlicher
+- Einstellungen: Fahrzeugtypen, Rettungswachen und Artikel-Kategorien werden kompakt in einer Zeile je Eintrag angezeigt
+- Fahrzeugprüfung: Auswahlen für Art, Mobil und Standort (gelten nur für Fächer und Taschen) entfallen; dort gibt es nur Name, Reihenfolge, Unterpunkte und Positionen
+
 ## 0.11.0 – 2026-12-04
 - Ein Check lässt sich nur starten, wenn die Soll-Liste der Baureihe Artikel für den Fahrzeugtyp enthält (vorher: leere Check-Seite mit Fehler)
 - Artikel lassen sich in der Konfiguration anlegen („+ Neuer Artikel“: Name, Kategorie, Bestellnummer, Lieferant); der Ort im Fahrzeug wird danach zugeordnet. Artikel ohne Ort bleiben sichtbar und lassen sich löschen

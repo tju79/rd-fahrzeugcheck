@@ -18,9 +18,10 @@ EXTRA_CSS = """
 .split{display:grid;grid-template-columns:minmax(340px,4fr) minmax(520px,7fr);gap:14px;align-items:start}
 .pane{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
 .list{max-height:68vh;overflow:auto;margin-top:8px;border-top:1px solid var(--line)}
-.li{display:flex;gap:8px;align-items:center;padding:9px 8px;border-bottom:1px solid var(--line);cursor:pointer}
+.li{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:9px 8px;border-bottom:1px solid var(--line);cursor:pointer}
 .li:hover{background:#f4f6f9}.li.sel{background:#e8f0fd;box-shadow:inset 4px 0 0 var(--blue)}
-.li .n{flex:1;font-weight:600}.li .m{font-size:13px;color:var(--mut);white-space:nowrap}
+.li .n{flex:1 1 170px;font-weight:600}.li .m{font-size:13px;color:var(--mut);white-space:nowrap}
+.lrow{display:flex;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}.lrow:first-of-type{border-top:0}.lrow input,.lrow select{margin:0}.lrow .grow{flex:1;min-width:140px}.lrow .num{min-width:84px;text-align:right}.lrow button.small{min-height:40px}
 .chipbar{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
 .chip{padding:5px 12px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-size:14px;background:#fff;font-weight:600}
 .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -33,8 +34,12 @@ EXTRA_CSS = """
 main{max-width:1600px!important}
 .badge{white-space:nowrap}
 .place{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:#fafbfc}
-.place .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;align-items:end}
-.place .f2{grid-column:1/-1}
+.place .g{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:flex-end}
+.place .g>div{flex:1 1 130px;min-width:0}
+.place .g>.f2{flex:2 1 220px}
+.place .g>.ck{flex:0 0 auto}
+.place button,.card button,.pane button{white-space:nowrap}
+.place .g select{min-width:130px}
 .place label{margin:0 0 2px;font-size:12px}
 .place select,.place input[type=number]{width:100%;min-height:38px;padding:5px 8px;font-size:15px}
 .place .ck{display:flex;gap:14px;align-items:center;min-height:38px}
@@ -175,11 +180,11 @@ function vBehaelter(fz){
     const items=T.items.filter(i=>i.container_id===c.id),sibs=kids(c.parent_id||null),ix=sibs.findIndex(x=>x.id===c.id);
     h+=`<h2 style="margin-top:0">${esc(c.pfad)}</h2>
      <div class="grid"><div style="grid-column:1/-1"><label>Name</label><input value="${esc(c.name)}" onchange="cPatch(${c.id},{name:this.value})"></div>
-     <div><label>Art</label><select onchange="cPatch(${c.id},{art:this.value})">${ARTEN.map(a=>`<option ${a===c.art?'selected':''}>${a}</option>`).join('')}</select></div>
+     ${fz?'':`     <div><label>Art</label><select onchange="cPatch(${c.id},{art:this.value})">${ARTEN.filter(a=>a!=='Fahrzeugprüfung'||c.art===a).map(a=>`<option ${a===c.art?'selected':''}>${a}</option>`).join('')}</select></div>
      <div><label>Mobil (Tasche/Rucksack/Mappe)</label><select onchange="cPatch(${c.id},{mobil:+this.value})"><option value="0" ${c.mobil?'':'selected'}>nein</option><option value="1" ${c.mobil?'selected':''}>ja</option></select></div>
-     <div style="grid-column:1/-1"><label>Standort im Fahrzeug ${c.mobil?'(wird im Check angezeigt)':''}</label><input value="${esc(c.standort)}" placeholder="z. B. Deckenfach" onchange="cPatch(${c.id},{standort:this.value})"></div></div>
+     <div style="grid-column:1/-1"><label>Standort im Fahrzeug ${c.mobil?'(wird im Check angezeigt)':''}</label><input value="${esc(c.standort)}" placeholder="z. B. Deckenfach" onchange="cPatch(${c.id},{standort:this.value})"></div>`}</div>
      <div class="bar"><button class="small" ${ix<=0?'disabled':''} onclick="moveCont(${c.id},-1)">▲ nach oben</button><button class="small" ${ix>=sibs.length-1?'disabled':''} onclick="moveCont(${c.id},1)">▼ nach unten</button>
-      <input id="nc_sub" placeholder="Unterfach anlegen, z. B. Fach 1" style="flex:1;min-width:140px"><button onclick="addCont(${c.id})">+ Unterfach</button><button class="small" onclick="delCont(${c.id})">✕ ${W.e} löschen</button></div>
+      <input id="nc_sub" placeholder="${fz?'Unterpunkt anlegen, z. B. Beleuchtung':'Unterfach anlegen, z. B. Fach 1'}" style="flex:1;min-width:140px"><button onclick="addCont(${c.id})">${fz?'+ Unterpunkt':'+ Unterfach'}</button><button class="small" onclick="delCont(${c.id})">✕ ${W.e} löschen</button></div>
      <h3>Direkt enthaltene Artikel (${items.length})</h3>`;
     h+=items.length?'<div style="overflow:auto;max-height:46vh"><table class="ptab"><tr><th>Artikel</th><th>Soll</th><th>Gilt für</th><th>Verfall</th></tr>'+items.map(i=>{const a=A.arts[i.artikel_id];
       return `<tr><td><a href="#" onclick="selA=${i.artikel_id};go('artikel');return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}</td><td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td><td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td></tr>`;}).join('')+'</table></div>':'<div class="muted">Dieses Behältnis enthält selbst keine Artikel (nur Unterfächer).</div>';
@@ -327,20 +332,17 @@ function uDel(id){if(confirm('Benutzer löschen? Bereits erfasste Checks bleiben
 function uAdd(){wrap(api('/api/admin/benutzer',{name:$('#nu_n').value,username:$('#nu_u').value,pw:$('#nu_p').value,rolle:$('#nu_r').value}));}
 function vTypen(){
   return `<div class="card"><h2 style="margin-top:0">Fahrzeugtypen</h2><p class="muted">Reihenfolge, Bezeichnung und Kürzel, wie sie überall in der Anwendung angezeigt werden (z. B. im Dropdown beim Check). Bereits erfasste Checks zeigen automatisch die neue Schreibweise.</p>
-   ${Object.keys(A.typen).map((k,ix,arr)=>`<div class="place"><div class="g"><div class="ck" style="grid-column:1/-1;gap:8px"><b>${ix+1}.</b><button class="small" ${ix===0?'disabled':''} onclick="typMove('${k}',-1)">▲ nach oben</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="typMove('${k}',1)">▼ nach unten</button></div><div class="f2"><label>Bezeichnung</label><input value="${esc(A.typen_name[k])}" onchange="typP('${k}',{name:this.value,kurz:A.typen_kurz['${k}']})"></div>
-    <div><label>Kürzel</label><input value="${esc(A.typen_kurz[k])}" onchange="typP('${k}',{name:A.typen_name['${k}'],kurz:this.value})"></div></div></div>`).join('')}</div>`;
+   <div class="lrow muted" style="font-size:.85em"><span style="width:26px"></span><span class="grow">Bezeichnung</span><span style="width:110px">Kürzel</span><span style="width:96px"></span></div>
+   ${Object.keys(A.typen).map((k,ix,arr)=>`<div class="lrow"><b style="width:26px">${ix+1}.</b><input class="grow" value="${esc(A.typen_name[k])}" onchange="typP('${k}',{name:this.value,kurz:A.typen_kurz['${k}']})" aria-label="Bezeichnung"><input style="width:110px" value="${esc(A.typen_kurz[k])}" onchange="typP('${k}',{name:A.typen_name['${k}'],kurz:this.value})" aria-label="Kürzel"><button class="small" ${ix===0?'disabled':''} onclick="typMove('${k}',-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="typMove('${k}',1)" title="nach unten">▼</button></div>`).join('')}</div>`;
 }
 function vWachen(){
   return `<div class="card"><h2 style="margin-top:0">Rettungswachen</h2><p class="muted">Diese Wachen stehen beim Start eines Checks und bei den Regelfahrzeugen zur Auswahl, in dieser Reihenfolge (▲▼ zum Verschieben). Ein Umbenennen gilt auch für bereits erfasste Checks.</p>
-   ${A.wachen.map((w,ix,arr)=>`<div class="place"><div class="g"><div class="f2"><label>Name</label><input value="${esc(w.name)}" onchange="wP(${w.id},{name:this.value})"></div>
-    <div class="ck"><button class="small" ${ix===0?'disabled':''} onclick="moveSort('wache',${w.id},-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="moveSort('wache',${w.id},1)" title="nach unten">▼</button><button class="small" onclick="delW(${w.id})">✕ löschen</button></div></div></div>`).join('')}
+   ${A.wachen.map((w,ix,arr)=>`<div class="lrow"><input class="grow" value="${esc(w.name)}" onchange="wP(${w.id},{name:this.value})" aria-label="Name"><button class="small" ${ix===0?'disabled':''} onclick="moveSort('wache',${w.id},-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="moveSort('wache',${w.id},1)" title="nach unten">▼</button><button class="small" onclick="delW(${w.id})" title="Wache löschen">✕</button></div>`).join('')}
    <p><input id="nw" placeholder="Neue Wache" style="max-width:300px;display:inline-block"> <button onclick="addW()">Hinzufügen</button></p></div>`;
 }
 function vKat(){
   return `<div class="card"><h2 style="margin-top:0">Artikel-Kategorien</h2><p class="muted">Die Kategorie bestimmt, auf welcher Nachfüllliste ein Artikel erscheint: <b>Allgemein</b> = Materiallager, <b>Medikamente</b> = Medikamententresor. Eine Umbenennung gilt für alle Artikel der Kategorie. Mit ▲▼ legen Sie die Reihenfolge fest, in der die Kategorien in Auswahl und Filtern erscheinen.</p>
-   ${A.kategorien.map((k,ix,arr)=>`<div class="place"><div class="g"><div class="f2"><label>Name</label><input value="${esc(k.name)}" onchange="katP(${k.id},{name:this.value})"></div>
-    <div><label>Nachfüllliste</label><select onchange="katP(${k.id},{liste:this.value})"><option ${k.liste==='Allgemein'?'selected':''} value="Allgemein">Allgemein (Materiallager)</option><option ${k.liste==='Medikamente'?'selected':''} value="Medikamente">Medikamente (Tresor)</option></select></div>
-    <div class="ck"><span class="muted">${k.n} Artikel</span><button class="small" ${ix===0?'disabled':''} onclick="moveSort('kategorie',${k.id},-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="moveSort('kategorie',${k.id},1)" title="nach unten">▼</button><button class="small" onclick="katDel(${k.id})">✕</button></div></div></div>`).join('')}
+   ${A.kategorien.map((k,ix,arr)=>`<div class="lrow"><input class="grow" value="${esc(k.name)}" onchange="katP(${k.id},{name:this.value})" aria-label="Name"><select style="max-width:230px" onchange="katP(${k.id},{liste:this.value})" aria-label="Nachfüllliste"><option ${k.liste==='Allgemein'?'selected':''} value="Allgemein">Allgemein (Materiallager)</option><option ${k.liste==='Medikamente'?'selected':''} value="Medikamente">Medikamente (Tresor)</option></select><span class="muted num">${k.n} Artikel</span><button class="small" ${ix===0?'disabled':''} onclick="moveSort('kategorie',${k.id},-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="moveSort('kategorie',${k.id},1)" title="nach unten">▼</button><button class="small" onclick="katDel(${k.id})" title="Kategorie löschen">✕</button></div>`).join('')}
    <p><input id="nk" placeholder="Neue Kategorie" style="max-width:260px;display:inline-block"> <button onclick="katAdd()">Hinzufügen</button></p></div>`;
 }
 function vSys(){
