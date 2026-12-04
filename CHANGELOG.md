@@ -2,6 +2,9 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.10.2 – 2026-12-04
+- Geräte und Funktionsprüfungen (z. B. Zusatzheizung) erscheinen bei Mangel nicht mehr in der Nachfüllliste, sondern nur in der Fehlerübersicht (dort immer sichtbar)
+
 ## 0.10.1 – 2026-12-04
 - Neue Fehlerübersicht für alle angemeldeten Benutzer: Defekte und Mängel aus den Checks plus gemeldete Fehler am Fahrzeug, filterbar nach Art, Status und „ohne QM-Ticket“
 - Status offen / angesprochen / erledigt und Haken „QM-Ticket geschrieben“ (mit Name und Zeit), Druck und CSV-Export

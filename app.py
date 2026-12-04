@@ -242,7 +242,14 @@ def state_of(cid):
     return {"status": c["status"], "results": res, "claims": claims}
 
 
+GERAET_ARTEN = ("Funktion", "Messwert", "Gerätecheck")
+
+
 def need_of(item, res):
+    """Nachfüllbedarf. Geräte/Funktionsprüfungen (z. B. Zusatzheizung) werden nicht nachgefüllt:
+    ein Mangel daran ist ein Fehler und steht in der Fehlerübersicht."""
+    if item["pruefart"] in GERAET_ARTEN:
+        return 0
     st = res["status"]
     soll = item["soll"] or 1
     if st == "zu_wenig":
@@ -535,7 +542,7 @@ def api_fehler():
                         qm=bool(f["qm"]), qm_von=f["qm_von"] or "", qm_am=(f["qm_am"] or "")[:16]))
     cmaps = {}
     rows = q("SELECT r.*, c.kennzeichen, c.rufname, c.datum, c.template_id, w.name AS wache, i.container_id, a.name, "
-             "s.status AS fstatus, s.status_von, s.status_am, s.qm, s.qm_von, s.qm_am FROM result r JOIN chk c ON c.id=r.check_id "
+             "i.pruefart, s.status AS fstatus, s.status_von, s.status_am, s.qm, s.qm_von, s.qm_am FROM result r JOIN chk c ON c.id=r.check_id "
              "JOIN item i ON i.id=r.item_id JOIN artikel a ON a.id=i.artikel_id LEFT JOIN wache w ON w.id=c.wache_id "
              "LEFT JOIN fehler_status s ON s.check_id=r.check_id AND s.item_id=r.item_id "
              "WHERE r.status IN ('defekt','fehlt','zu_wenig','abgelaufen') ORDER BY r.check_id DESC")
@@ -548,7 +555,7 @@ def api_fehler():
             extra.append("Verfall %s" % r["verfall_datum"])
         if r["bemerkung"]:
             extra.append("„%s“" % r["bemerkung"])
-        out.append(dict(key="c:%d:%d" % (r["check_id"], r["item_id"]), art=r["status"], titel=r["name"], text=" · ".join(extra),
+        out.append(dict(key="c:%d:%d" % (r["check_id"], r["item_id"]), art=r["status"], geraet=r["pruefart"] in GERAET_ARTEN, titel=r["name"], text=" · ".join(extra),
                         ort=" › ".join(path_of(cm, r["container_id"])) if r["container_id"] in cm else "",
                         kennzeichen=r["kennzeichen"], rufname=r["rufname"], wache=r["wache"] or "", check_id=r["check_id"],
                         von=r["bearbeiter"] or "", datum=r["datum"] or "", status=r["fstatus"] or "offen",

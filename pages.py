@@ -265,7 +265,7 @@ FEHLER_PAGE = HEAD + """
 let L=[],fArt={defekt:1,fahrzeug:1,fehlt:0,zu_wenig:0,abgelaufen:0},fSt={offen:1,angesprochen:1,erledigt:0},fQm=0;
 const AN={defekt:'Defekt',fahrzeug:'Fahrzeug',fehlt:'Fehlt',zu_wenig:'Zu wenig',abgelaufen:'Abgelaufen'},SN={offen:'Offen',angesprochen:'Angesprochen',erledigt:'Erledigt'};
 async function load(){L=(await api('/api/fehler')).fehler;render();showWho();}
-const vis=()=>L.filter(l=>fArt[l.art]&&fSt[l.status]&&(!fQm||!l.qm));
+const vis=()=>L.filter(l=>(fArt[l.art]||l.geraet)&&fSt[l.status]&&(!fQm||!l.qm));
 function render(){
   const v=vis();
   let h='<div class="card noprint"><b>Art:</b> '+Object.keys(AN).map(k=>`<button class="${fArt[k]?'sel':''}" onclick="fArt.${k}=${fArt[k]?0:1};render()">${AN[k]} (${L.filter(l=>l.art===k).length})</button>`).join(' ')
