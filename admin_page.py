@@ -30,6 +30,7 @@ EXTRA_CSS = """
 .sticky{position:sticky;top:8px}
 .tree .li{padding-left:calc(8px + var(--d,0) * 18px)}
 .ptab td,.ptab th{font-size:14px}
+.bh{margin:14px 0 4px;font-size:15px}
 .grip{cursor:grab;color:#8a93a0;padding:0 6px 0 2px;user-select:none;font-size:18px;line-height:1;width:22px;display:inline-block;flex:none}.grip:hover{color:var(--blue)}
 .dragging{opacity:.4}.drop-before{box-shadow:0 -3px 0 #2a6df4}.drop-after{box-shadow:0 3px 0 #2a6df4}tr.drop-before td{box-shadow:inset 0 3px 0 #2a6df4}tr.drop-after td{box-shadow:inset 0 -3px 0 #2a6df4}
 .ptab select,.ptab input{min-height:34px;padding:4px 6px;font-size:14px}.ptab select{min-width:120px}
@@ -144,19 +145,25 @@ function aDetail(a){
    <div><label>Kategorie</label><select onchange="aPatch(${a.id},{kategorie:this.value})">${KATS.map(k=>`<option ${k===a.kategorie?'selected':''}>${esc(k)}</option>`).join('')}</select></div>
    <div><label>Bestellnummer / PZN</label><input value="${esc(a.bestellnr)}" onchange="aPatch(${a.id},{bestellnr:this.value})"></div></div>
    <h3>Orte im Fahrzeug (${a.items.length})</h3>`;
-  h+=a.items.map(i=>`<div class="place"><div class="g"><div class="f2"><label>Behältnis${A.multi?' · Baureihe: '+esc(A.tname[i.template_id]):''}</label>${contSel(i)}</div>
+  const pc=i=>`<div class="place"><div class="g"><div class="f2"><label>Behältnis</label>${contSel(i)}</div>
     <div><label>Soll</label><input type="number" min="0" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></div>
     <div><label>Gilt für</label>${giltSel(i)}</div>
     <div><label>Prüfart</label><select onchange="iPatch(${i.id},{pruefart:this.value})">${PRUEF.map(p=>`<option ${p===i.pruefart?'selected':''}>${p}</option>`).join('')}</select></div>
     <div class="ck"><label><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})">Verfall</label><label><input type="checkbox" ${i.optional?'checked':''} onchange="iPatch(${i.id},{optional:this.checked?1:0})">Optional</label><button class="small" title="Nur diesen Ort entfernen" onclick="iDel(${i.id})">✕ entfernen</button></div></div>
-    ${i.hinweis?`<div class="hint" style="margin-top:6px">Hinweis: ${esc(i.hinweis)}</div>`:''}</div>`).join('');
-  h+=`<div class="bar"><b>Weiterer Ort:</b><select id="addc" style="max-width:320px">${A.templates.map(t=>`<optgroup label="${esc(t.template.name)}">${t.containers.filter(c=>!isFzPr(c)).map(c=>`<option value="${c.id}">${esc(c.pfad)}</option>`).join('')}</optgroup>`).join('')}</select><input id="adds" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addPlace(${a.id})">Hinzufügen</button></div>
-   <div class="bar"><span>Doppelt vorhanden?</span><select id="mrg" style="max-width:260px"><option value="">Zusammenführen mit …</option>${Object.values(A.arts).filter(x=>x.id!==a.id).sort((x,y)=>x.name.localeCompare(y.name,'de')).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><button onclick="merge(${a.id})">Zusammenführen</button><button class="bad" onclick="aDel(${a.id})">Überall entfernen</button></div>`;
+    ${i.hinweis?`<div class="hint" style="margin-top:6px">Hinweis: ${esc(i.hinweis)}</div>`:''}</div>`;
+  const miss=A.templates.filter(t=>!a.items.some(i=>i.template_id===t.template.id));
+  h+=A.templates.map(t=>{const tid=t.template.id,its=a.items.filter(i=>i.template_id===tid),ty=t.template.typen.split(',').map(x=>TL[x]||x).join(' + ');
+    const opts=t.containers.filter(c=>!isFzPr(c)).map(c=>`<option value="${c.id}">${esc(c.pfad)}</option>`).join('');
+    const add=opts?`<div class="bar"><b>${its.length?'Weiterer Ort':'Hinzufügen'}:</b><select id="addc_${tid}" style="max-width:320px">${opts}</select><input id="adds_${tid}" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addPlace(${a.id},${tid})">${its.length?'Hinzufügen':'In diese Baureihe aufnehmen'}</button></div>`:'<div class="muted">In dieser Baureihe gibt es noch keine Behältnisse.</div>';
+    return (A.multi?`<h4 class="bh">${esc(t.template.name)} <span class="muted">(${ty})</span> ${its.length?'':'<span class="badge b-part">nicht vorhanden</span>'}</h4>`:'')+its.map(pc).join('')+add;}).join('');
+  if(A.multi&&a.items.length&&miss.length)h+=`<div class="bar"><button onclick="applyAll(${a.id})">In allen Baureihen anwenden</button><span class="muted">Legt den Artikel in den Baureihen ohne diesen Artikel in das Behältnis mit gleichem Namen (Soll, Prüfart und Verfall werden übernommen). Wo es keins gibt, bleibt er offen.</span></div>`;
+  h+=`<div class="bar"><span>Doppelt vorhanden?</span><select id="mrg" style="max-width:260px"><option value="">Zusammenführen mit …</option>${Object.values(A.arts).filter(x=>x.id!==a.id).sort((x,y)=>x.name.localeCompare(y.name,'de')).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><button onclick="merge(${a.id})">Zusammenführen</button><button class="bad" onclick="aDel(${a.id})">Überall entfernen</button></div>`;
   return h;
 }
 /* Prüfbereiche der Fahrzeugprüfung sind keine Lagerorte für Artikel */
 const isFzPr=c=>{while(c.parent_id&&A.cmap[c.parent_id])c=A.cmap[c.parent_id];return c.art==='Fahrzeugprüfung';};
 function contSel(i){return `<select style="width:100%" onchange="iPatch(${i.id},{container_id:this.value})">${Object.values(A.cmap).filter(c=>c.template_id===i.template_id&&(!isFzPr(c)||c.id==i.container_id)).map(c=>`<option value="${c.id}" ${c.id==i.container_id?'selected':''}>${esc(c.pfad)}</option>`).join('')}</select>`;}
+function giltTxt(i){const ty=A.tpl[i.template_id].typen.split(',');return i.gueltig==='alle'?(ty.length>1?'alle ('+ty.map(x=>TL[x]||x).join('+')+')':'alle'):'nur '+(TL[i.gueltig]||i.gueltig);}
 function giltSel(i){const t=A.tpl[i.template_id],ty=t.typen.split(',');
   return `<select onchange="iPatch(${i.id},{gueltig:this.value})"><option value="alle" ${i.gueltig==='alle'?'selected':''}>${ty.length>1?'alle ('+ty.map(x=>TL[x]||x).join('+')+')':'alle'}</option>${ty.length>1?ty.map(x=>`<option value="${x}" ${i.gueltig===x?'selected':''}>nur ${TL[x]||x}</option>`).join(''):''}</select>`;}
 
@@ -194,8 +201,8 @@ function vBehaelter(fz){
       <input id="nc_sub" placeholder="${fz?'Unterpunkt anlegen, z. B. Beleuchtung':'Unterfach anlegen, z. B. Fach 1'}" style="flex:1;min-width:140px"><button onclick="addCont(${c.id})">${fz?'+ Unterpunkt':'+ Unterfach'}</button><button class="small" onclick="delCont(${c.id})">✕ ${W.e} löschen</button></div>
      <h3>${fz?'Prüfpunkte':'Direkt enthaltene Artikel'} (${items.length})</h3>`;
     h+=items.length?'<div style="overflow:auto;max-height:46vh"><table class="ptab"><tr><th>'+(fz?'Prüfpunkt':'Artikel')+'</th><th>Soll</th><th>Gilt für</th><th>Verfall</th></tr>'+items.map(i=>{const a=A.arts[i.artikel_id];
-      return `<tr data-sort="item" data-group="${c.id}" data-id="${i.id}"><td><span class="grip" title="Ziehen zum Sortieren">⠿</span><a href="#" onclick="selA=${i.artikel_id};go('artikel');return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}</td><td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td><td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td></tr>`;}).join('')+'</table></div>':`<div class="muted">${kids(c.id).length?(fz?'':'Dieses Behältnis enthält selbst keine Artikel, nur Unterfächer.'):(fz?'Noch keine Prüfpunkte hinterlegt.':'Noch keine Artikel hinterlegt.')}</div>`;
-    h+=`<div class="bar"><b>Neu:</b><input id="nn" placeholder="${fz?'Prüfpunkt, z. B. Ölstand':'Artikel'}" style="max-width:240px"><input id="ns" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addToC(${c.id})">Hinzufügen</button></div>`;
+      return `<tr data-sort="item" data-group="${c.id}" data-id="${i.id}"><td><span class="grip" title="Ziehen zum Sortieren">⠿</span><a href="#" onclick="selA=${i.artikel_id};go('artikel');return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}</td>${fz?`<td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td><td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td>`:`<td>${i.soll==null?'–':i.soll}</td><td>${giltTxt(i)}</td><td>${i.verfall?'✔':''}</td>`}</tr>`;}).join('')+'</table></div>':`<div class="muted">${kids(c.id).length?(fz?'':'Dieses Behältnis enthält selbst keine Artikel, nur Unterfächer.'):(fz?'Noch keine Prüfpunkte hinterlegt.':'Noch keine Artikel hinterlegt.')}</div>`;
+    h+=fz?`<div class="bar"><b>Neu:</b><input id="nn" placeholder="Prüfpunkt, z. B. Ölstand" style="max-width:240px"><input id="ns" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addToC(${c.id})">Hinzufügen</button></div>`:`<div class="bar"><span class="muted">Artikel werden nur unter „Artikel“ gepflegt (Soll, Gilt für, Verfall, Prüfart) und dort diesem Behältnis zugeordnet. Hier siehst du, was drin ist.</span><button class="small" onclick="go('artikel')">→ Zu den Artikeln</button></div>`;
   }
   return h+'</div></div>';
 }
@@ -403,7 +410,20 @@ async function iDel(id){if(confirm('Diesen Ort aus der Soll-Liste entfernen? Ber
 async function aDel(id){const a=A.arts[id];if(confirm('„'+a.name+'“ aus allen '+a.items.length+' Orten entfernen? Bereits erfasste Checks bleiben erhalten.')){selA=null;wrap(api('/api/admin/artikel/'+id,undefined,'DELETE'));}}
 async function merge(id){const to=$('#mrg').value;if(!to)return alert('Bitte Zielartikel wählen.');const a=A.arts[id],b=A.arts[to];
   if(confirm('„'+a.name+'“ mit „'+b.name+'“ zusammenführen? Alle Orte von „'+a.name+'“ gehören dann zu „'+b.name+'“.')){selA=+to;wrap(api('/api/admin/artikel/'+id+'/merge',{into:to}));}}
-function addPlace(aid){const a=A.arts[aid];wrap(api('/api/admin/item',{container_id:$('#addc').value,name:a.name,soll:$('#adds').value}));}
+function addPlace(aid,tid){const a=A.arts[aid];wrap(api('/api/admin/item',{container_id:$('#addc_'+tid).value,name:a.name,soll:$('#adds_'+tid).value}));}
+async function applyAll(aid){
+  const a=A.arts[aid],src=a.items[0],sc=A.cmap[src.container_id],ok=[],miss=[];
+  try{
+    for(const t of A.templates){
+      if(a.items.some(i=>i.template_id===t.template.id))continue;
+      const cs=t.containers.filter(c=>!isFzPr(c));
+      let m=cs.filter(c=>c.pfad===sc.pfad);if(m.length!==1)m=cs.filter(c=>c.name===sc.name);
+      if(m.length===1){await api('/api/admin/item',{container_id:m[0].id,name:a.name,soll:src.soll,pruefart:src.pruefart,verfall:src.verfall,optional:src.optional});ok.push(t.template.name);}
+      else miss.push(t.template.name);}
+  }catch(e){alert(e.message);}
+  await reload();
+  alert((ok.length?'Aufgenommen in: '+ok.join(', ')+'.':'Nichts aufgenommen.')+(miss.length?'\\nKein passendes Behältnis (bitte selbst zuordnen) in: '+miss.join(', ')+'.':''));
+}
 function addToC(cid){const n=$('#nn').value.trim();if(!n)return;wrap(api('/api/admin/item',{container_id:cid,name:n,soll:$('#ns').value}));}
 function typMove(k,d){const o=Object.keys(A.typen),i=o.indexOf(k),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];wrap(api('/api/admin/fahrzeugtyp-reihenfolge',{order:o}));}
 /* Sortieren per Maus: Griff ⠿ ziehen, innerhalb derselben Gruppe (data-sort + data-group) */

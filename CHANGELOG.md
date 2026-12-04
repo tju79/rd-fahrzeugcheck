@@ -2,6 +2,10 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.18.0 – 2026-12-04
+- Artikel werden nur noch unter „Artikel“ gepflegt: Die Behältnis-Seite zeigt die enthaltenen Artikel nur an (Soll, Gilt für, Verfall) und hat kein „Neu hinzufügen“ mehr; nur die Prüfpunkte der Fahrzeugprüfung bleiben dort bearbeitbar
+- Artikel › Orte nach Baureihe gegliedert: Je Baureihe stehen die Orte des Artikels oder „nicht vorhanden“ mit Auswahl, um ihn dort aufzunehmen (auch für die RTW-Baureihe). Neu „In allen Baureihen anwenden“: legt den Artikel in den Baureihen ohne ihn in das Behältnis mit gleichem Namen und übernimmt Soll, Prüfart und Verfall
+
 ## 0.17.0 – 2026-12-04
 - Artikel: Die Filter orientieren sich an der aktuellen Auswahl. Jeder Filter zeigt die Zahl der passenden Artikel, Filter ohne Treffer werden ausgeblendet (außer dem gerade gewählten). Die farbige Kennzeichnung der Kategorie richtet sich nach der zugeordneten Nachfüllliste statt nach einem festen Listennamen
 - Sortieren per Maus: Am Griff ⠿ lassen sich Behältnisse (innerhalb derselben Ebene, samt Unterfächern), die Artikel eines Behältnisses sowie Fahrzeugtypen, Rettungswachen, Kategorien und Nachfülllisten per Drag & Drop verschieben. Die Pfeile ▲▼ bleiben erhalten. Die Reihenfolge der Artikel eines Behältnisses bestimmt auch die Reihenfolge im Check

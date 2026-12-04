@@ -1410,10 +1410,12 @@ def api_item_add():
         return jsonify(error="Artikel und Behältnis sind Pflicht."), 400
     tid = q1("SELECT template_id FROM container WHERE id=?", (d["container_id"],))["template_id"]
     srt = (q1("SELECT MAX(sort) AS m FROM item WHERE template_id=?", (tid,))["m"] or 0) + 1
-    iid = ex("INSERT INTO item(template_id,container_id,artikel_id,soll,soll_art,pruefart,verfall,gueltig,sort)"
-             " VALUES(?,?,?,?,?,?,?,?,?)",
+    pruef = d.get("pruefart") if d.get("pruefart") in ("Menge", "Vorhanden", "Funktion", "Messwert", "Gerätecheck", "Datum") else "Menge"
+    iid = ex("INSERT INTO item(template_id,container_id,artikel_id,soll,soll_art,pruefart,verfall,gueltig,sort,optional)"
+             " VALUES(?,?,?,?,?,?,?,?,?,?)",
              (tid, d["container_id"], find_artikel(name, d.get("kategorie")),
-              int(d["soll"]) if str(d.get("soll", "")).isdigit() else None, "genau", "Menge", 0, "alle", srt))
+              int(d["soll"]) if str(d.get("soll", "")).isdigit() else None, "genau", pruef, 1 if d.get("verfall") else 0, "alle", srt,
+              1 if d.get("optional") else 0))
     return jsonify(id=iid)
 
 
