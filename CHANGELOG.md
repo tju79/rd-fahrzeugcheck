@@ -2,6 +2,9 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.10.3 – 2026-12-04
+- Fehler behoben: Die Konfigurationsseite ließ sich nicht mehr laden (Fehler im Knopf „Alle Artikel entfernen“)
+
 ## 0.10.2 – 2026-12-04
 - Geräte und Funktionsprüfungen (z. B. Zusatzheizung) erscheinen bei Mangel nicht mehr in der Nachfüllliste, sondern nur in der Fehlerübersicht (dort immer sichtbar)
 

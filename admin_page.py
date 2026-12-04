@@ -339,7 +339,7 @@ function vSys(){
 }
 
 /* ---------------- Aktionen ---------------- */
-async function delAllArt(){const t=prompt('Alle Artikel werden entfernt. Zur Bestätigung bitte exakt eingeben:\nALLE ARTIKEL ENTFERNEN');if(t===null)return;wrap(api('/api/admin/artikel-alle-entfernen',{bestaetigung:t}));}
+async function delAllArt(){const t=prompt('Alle Artikel werden entfernt. Zur Bestätigung bitte exakt eingeben:\\nALLE ARTIKEL ENTFERNEN');if(t===null)return;wrap(api('/api/admin/artikel-alle-entfernen',{bestaetigung:t}));}
 const ok=()=>toast('Gespeichert');
 async function wrap(p){try{await p;ok();await reload();}catch(e){alert(e.message);await reload();}}
 async function reload(){const y=window.scrollY,l=document.querySelector('.list'),ls=l?l.scrollTop:0;A=await api('/api/admin');if(ME.rolle==='admin')A.users=await api('/api/admin/benutzer');derive();render();window.scrollTo(0,y);const l2=document.querySelector('.list');if(l2)l2.scrollTop=ls;}
