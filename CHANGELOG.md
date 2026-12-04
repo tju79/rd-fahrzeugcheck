@@ -2,6 +2,9 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.9.3 – 2026-12-04
+- Reihenfolge der Artikel-Kategorien und der Rettungswachen in den Einstellungen verschiebbar (▲▼), gilt in allen Auswahllisten
+
 ## 0.9.2 – 2026-12-04
 - Automatisches Deployen: nach dem Image-Bau stößt GitHub Dockhand per Webhook an
 

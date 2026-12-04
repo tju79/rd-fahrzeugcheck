@@ -272,16 +272,16 @@ function vTypen(){
     <div><label>Kürzel</label><input value="${esc(A.typen_kurz[k])}" onchange="typP('${k}',{name:A.typen_name['${k}'],kurz:this.value})"></div></div></div>`).join('')}</div>`;
 }
 function vWachen(){
-  return `<div class="card"><h2 style="margin-top:0">Rettungswachen</h2><p class="muted">Diese Wachen stehen beim Start eines Checks und bei den Regelfahrzeugen zur Auswahl. Ein Umbenennen gilt auch für bereits erfasste Checks.</p>
-   ${A.wachen.map(w=>`<div class="place"><div class="g"><div class="f2"><label>Name</label><input value="${esc(w.name)}" onchange="wP(${w.id},{name:this.value})"></div>
-    <div class="ck"><button class="small" onclick="delW(${w.id})">✕ löschen</button></div></div></div>`).join('')}
+  return `<div class="card"><h2 style="margin-top:0">Rettungswachen</h2><p class="muted">Diese Wachen stehen beim Start eines Checks und bei den Regelfahrzeugen zur Auswahl, in dieser Reihenfolge (▲▼ zum Verschieben). Ein Umbenennen gilt auch für bereits erfasste Checks.</p>
+   ${A.wachen.map((w,ix,arr)=>`<div class="place"><div class="g"><div class="f2"><label>Name</label><input value="${esc(w.name)}" onchange="wP(${w.id},{name:this.value})"></div>
+    <div class="ck"><button class="small" ${ix===0?'disabled':''} onclick="moveSort('wache',${w.id},-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="moveSort('wache',${w.id},1)" title="nach unten">▼</button><button class="small" onclick="delW(${w.id})">✕ löschen</button></div></div></div>`).join('')}
    <p><input id="nw" placeholder="Neue Wache" style="max-width:300px;display:inline-block"> <button onclick="addW()">Hinzufügen</button></p></div>`;
 }
 function vKat(){
-  return `<div class="card"><h2 style="margin-top:0">Artikel-Kategorien</h2><p class="muted">Die Kategorie bestimmt, auf welcher Nachfüllliste ein Artikel erscheint: <b>Allgemein</b> = Materiallager, <b>Medikamente</b> = Medikamententresor. Eine Umbenennung gilt für alle Artikel der Kategorie.</p>
-   ${A.kategorien.map(k=>`<div class="place"><div class="g"><div class="f2"><label>Name</label><input value="${esc(k.name)}" onchange="katP(${k.id},{name:this.value})"></div>
+  return `<div class="card"><h2 style="margin-top:0">Artikel-Kategorien</h2><p class="muted">Die Kategorie bestimmt, auf welcher Nachfüllliste ein Artikel erscheint: <b>Allgemein</b> = Materiallager, <b>Medikamente</b> = Medikamententresor. Eine Umbenennung gilt für alle Artikel der Kategorie. Mit ▲▼ legen Sie die Reihenfolge fest, in der die Kategorien in Auswahl und Filtern erscheinen.</p>
+   ${A.kategorien.map((k,ix,arr)=>`<div class="place"><div class="g"><div class="f2"><label>Name</label><input value="${esc(k.name)}" onchange="katP(${k.id},{name:this.value})"></div>
     <div><label>Nachfüllliste</label><select onchange="katP(${k.id},{liste:this.value})"><option ${k.liste==='Allgemein'?'selected':''} value="Allgemein">Allgemein (Materiallager)</option><option ${k.liste==='Medikamente'?'selected':''} value="Medikamente">Medikamente (Tresor)</option></select></div>
-    <div class="ck"><span class="muted">${k.n} Artikel</span><button class="small" onclick="katDel(${k.id})">✕</button></div></div></div>`).join('')}
+    <div class="ck"><span class="muted">${k.n} Artikel</span><button class="small" ${ix===0?'disabled':''} onclick="moveSort('kategorie',${k.id},-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="moveSort('kategorie',${k.id},1)" title="nach unten">▼</button><button class="small" onclick="katDel(${k.id})">✕</button></div></div></div>`).join('')}
    <p><input id="nk" placeholder="Neue Kategorie" style="max-width:260px;display:inline-block"> <button onclick="katAdd()">Hinzufügen</button></p></div>`;
 }
 function vSys(){
@@ -304,6 +304,7 @@ async function merge(id){const to=$('#mrg').value;if(!to)return alert('Bitte Zie
 function addPlace(aid){const a=A.arts[aid];wrap(api('/api/admin/item',{container_id:$('#addc').value,name:a.name,soll:$('#adds').value}));}
 function addToC(cid){const n=$('#nn').value.trim();if(!n)return;wrap(api('/api/admin/item',{container_id:cid,name:n,soll:$('#ns').value}));}
 function typMove(k,d){const o=Object.keys(A.typen),i=o.indexOf(k),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];wrap(api('/api/admin/fahrzeugtyp-reihenfolge',{order:o}));}
+function moveSort(what,id,d){const list=what==='wache'?A.wachen:A.kategorien,o=list.map(x=>x.id),i=o.indexOf(id),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];wrap(api('/api/admin/'+what+'-reihenfolge',{order:o}));}
 const wP=(id,p)=>wrap(api('/api/admin/wache/'+id,p,'PATCH'));
 const typP=(k,p)=>wrap(api('/api/admin/fahrzeugtyp/'+k,p,'PATCH'));
 async function addW(){await api('/api/admin/wache',{name:$('#nw').value});reload();}

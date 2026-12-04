@@ -167,11 +167,12 @@ def init_db():
             con.execute("INSERT OR IGNORE INTO wache(name) VALUES(?)", (w,))
         con.execute("INSERT OR IGNORE INTO setting(key,value) VALUES('verfall_vorlauf','1')")
         con.commit()
-    try:
-        con.execute("ALTER TABLE fahrzeugtyp ADD COLUMN sort INTEGER")
-        con.commit()
-    except sqlite3.OperationalError:
-        pass
+    for tbl in ("fahrzeugtyp", "wache", "kategorie"):
+        try:
+            con.execute("ALTER TABLE %s ADD COLUMN sort INTEGER" % tbl)
+            con.commit()
+        except sqlite3.OperationalError:
+            pass
     for n, l in (("Allgemein", "Allgemein"), ("Medikament", "Medikamente"), ("Hygiene", "Allgemein")):
         con.execute("INSERT OR IGNORE INTO kategorie(name,liste) VALUES(?,?)", (n, l))
     con.execute("INSERT OR IGNORE INTO kategorie(name,liste) SELECT DISTINCT kategorie, 'Allgemein' FROM artikel WHERE kategorie IS NOT NULL")
@@ -284,7 +285,7 @@ def kat_liste():
 def api_stamm():
     checks = q("SELECT c.id, c.typ, c.rufname, c.kennzeichen, c.datum, c.status, w.name AS wache "
                "FROM chk c LEFT JOIN wache w ON w.id=c.wache_id ORDER BY c.id DESC LIMIT 40")
-    return jsonify(typen=typen_info()[0], typen_kurz=typen_info()[1], wachen=q("SELECT * FROM wache ORDER BY name"),
+    return jsonify(typen=typen_info()[0], typen_kurz=typen_info()[1], wachen=q("SELECT * FROM wache ORDER BY CASE WHEN sort IS NULL THEN 1 ELSE 0 END, sort, name"),
                    rufnamen=q("SELECT * FROM rufname WHERE aktiv=1 ORDER BY name"), kennzeichen=q("SELECT * FROM kennzeichen WHERE aktiv=1 ORDER BY ersatz, kz"), bauart=BAUART,
                    verfuegbar=[t for tpl in q("SELECT typen FROM template") for t in tpl["typen"].split(",")],
                    checks=checks)
@@ -490,11 +491,11 @@ def api_admin():
                   "WHERE i.template_id=? AND i.aktiv=1 ORDER BY i.sort", (t["id"],))
         conts = [dict(c, pfad=" › ".join(path_of(cmap, c["id"]))) for c in cmap.values()]
         out.append(dict(template=t, containers=conts, items=items))
-    return jsonify(templates=out, wachen=q("SELECT * FROM wache ORDER BY name"),
+    return jsonify(templates=out, wachen=q("SELECT * FROM wache ORDER BY CASE WHEN sort IS NULL THEN 1 ELSE 0 END, sort, name"),
                    rufnamen=q("SELECT r.*, (SELECT COUNT(*) FROM chk c WHERE c.rufname=r.name) AS n_checks FROM rufname r ORDER BY r.name"),
                    kennzeichen=q("SELECT k.*, (SELECT COUNT(*) FROM chk c WHERE c.kennzeichen=k.kz) AS n_checks FROM kennzeichen k ORDER BY k.bauart, k.ersatz, k.kz"),
                    typen=typen_info()[0], typen_kurz=typen_info()[1], typen_name=typen_info()[3], bauart_name=typen_info()[2],
-                   kategorien=q("SELECT k.*, (SELECT COUNT(*) FROM artikel a WHERE a.kategorie=k.name) AS n FROM kategorie k ORDER BY k.id"),
+                   kategorien=q("SELECT k.*, (SELECT COUNT(*) FROM artikel a WHERE a.kategorie=k.name) AS n FROM kategorie k ORDER BY COALESCE(k.sort, 1000 + k.id), k.id"),
                    verfall_vorlauf=int(get_setting("verfall_vorlauf", "1")))
 
 
@@ -516,6 +517,26 @@ def api_wache_patch(wid):
         return jsonify(error="Diese Rettungswache gibt es bereits."), 409
     ex("UPDATE wache SET name=? WHERE id=?", (n, wid))
     return jsonify(ok=True)
+
+
+def _set_order(table, ids):
+    have = [r["id"] for r in q("SELECT id FROM %s" % table)]
+    if sorted(ids) != sorted(have):
+        return jsonify(error="Ungültige Reihenfolge."), 400
+    for i, rid in enumerate(ids):
+        db().execute("UPDATE %s SET sort=? WHERE id=?" % table, (i, rid))
+    db().commit()
+    return jsonify(ok=True)
+
+
+@app.post("/api/admin/wache-reihenfolge")
+def api_wache_order():
+    return _set_order("wache", [int(x) for x in (request.get_json(force=True).get("order") or [])])
+
+
+@app.post("/api/admin/kategorie-reihenfolge")
+def api_kat_order():
+    return _set_order("kategorie", [int(x) for x in (request.get_json(force=True).get("order") or [])])
 
 
 @app.post("/api/admin/fahrzeugtyp-reihenfolge")
