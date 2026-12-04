@@ -9,7 +9,7 @@ import seed
 import version
 from admin_page import ADMIN_PAGE
 from pages import HEAD as PAGE_HEAD
-from pages import BESTELLUNG_PAGE, CHECK_PAGE, FEHLER_PAGE, HOME_PAGE, NACHFUELLEN_PAGE
+from pages import BESTELLUNG_PAGE, CHECK_PAGE, FEHLER_PAGE, HOME_PAGE, NACHFUELLEN_PAGE, RESTE_PAGE
 
 DB_PATH = os.environ.get("DB_PATH", "/data/check.db")
 # Artikel aus seed.py nur auf ausdrücklichen Wunsch einspielen (Standard: nur die Behälter-Struktur)
@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS wache(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NU
 CREATE TABLE IF NOT EXISTS rufname(id INTEGER PRIMARY KEY, name TEXT, typ TEXT, wache_id INTEGER, regel_kz_id INTEGER, aktiv INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS kennzeichen(id INTEGER PRIMARY KEY, kz TEXT, bauart TEXT, ersatz INTEGER DEFAULT 0, aktiv INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS kategorie(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, liste TEXT DEFAULT 'Allgemein');
+CREATE TABLE IF NOT EXISTS nachliste(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, entnahme TEXT DEFAULT '', titel TEXT DEFAULT '', sort INTEGER);
 CREATE TABLE IF NOT EXISTS benutzer(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, name TEXT NOT NULL, pw_hash TEXT, rolle TEXT DEFAULT 'pruefer', aktiv INTEGER DEFAULT 1, created_at TEXT);
 CREATE TABLE IF NOT EXISTS fahrzeugtyp(key TEXT PRIMARY KEY, name TEXT, kurz TEXT, sort INTEGER);
 CREATE TABLE IF NOT EXISTS setting(key TEXT PRIMARY KEY, value TEXT);
@@ -183,12 +184,25 @@ def init_db():
         con.commit()
     except sqlite3.OperationalError:
         pass
+    for col in ("bestellt_von TEXT", "bestellt_am TEXT"):
+        try:
+            con.execute("ALTER TABLE refill ADD COLUMN " + col)
+            con.commit()
+        except sqlite3.OperationalError:
+            pass
     for tbl in ("fahrzeugtyp", "wache", "kategorie"):
         try:
             con.execute("ALTER TABLE %s ADD COLUMN sort INTEGER" % tbl)
             con.commit()
         except sqlite3.OperationalError:
             pass
+    # 0.12.0: Nachfülllisten sind pflegbar; die beiden bisherigen werden als Standard angelegt
+    if not con.execute("SELECT 1 FROM nachliste").fetchone():
+        for i, (n, e, t) in enumerate((("Allgemein", "Materiallager", "Bestellung Materiallager"),
+                                       ("Medikamente", "Medikamententresor",
+                                        "Fehlmeldung Medikamente (Tresor-Team, Bestellung über Apotheke)"))):
+            con.execute("INSERT INTO nachliste(name,entnahme,titel,sort) VALUES(?,?,?,?)", (n, e, t, i))
+        con.commit()
     # 0.11.0: Fahrzeugtechnik ist keine Behälter-Struktur, sondern ein eigener Prüfbereich
     con.execute("UPDATE container SET art='Fahrzeugprüfung' WHERE parent_id IS NULL AND name='Fahrzeug' AND art='Bereich'")
     con.commit()
@@ -311,8 +325,16 @@ def admin_page():
 SICHTBAR = "(id IN (SELECT artikel_id FROM item WHERE aktiv=1) OR id NOT IN (SELECT artikel_id FROM item))"
 
 
+def nachlisten():
+    return q("SELECT id, name, entnahme, titel FROM nachliste ORDER BY COALESCE(sort, 1000 + id), id")
+
+
 def kat_liste():
-    return {k["name"]: k["liste"] for k in q("SELECT name, liste FROM kategorie")}
+    """Kategorie -> Name der Nachfüllliste (unbekannte/gelöschte Listen fallen auf die erste Liste zurück)."""
+    ls = nachlisten()
+    namen = {l["name"] for l in ls}
+    first = ls[0]["name"] if ls else "Allgemein"
+    return {k["name"]: (k["liste"] if k["liste"] in namen else first) for k in q("SELECT name, liste FROM kategorie")}
 
 
 # ------------------------------------------------------------------ API: Start
@@ -464,6 +486,8 @@ def mangel_lines(cid):
     results = {r["item_id"]: r for r in q("SELECT * FROM result WHERE check_id=?", (cid,))}
     refills = {r["item_id"]: r for r in q("SELECT * FROM refill WHERE check_id=?", (cid,))}
     out = []
+    klist = kat_liste()
+    first_liste = (nachlisten() or [{"name": "Allgemein"}])[0]["name"]
     for it in check_items(c):
         r = results.get(it["id"])
         if not r:
@@ -471,21 +495,104 @@ def mangel_lines(cid):
         need = need_of(it, r)
         if need <= 0:
             continue
-        rf = refills.get(it["id"], {"menge": 0, "status": "offen", "bestellt": 0})
+        rf = refills.get(it["id"], {"menge": 0, "status": "offen", "bestellt": 0, "bestellt_von": None, "bestellt_am": None})
+        top = it["container_id"]
+        while cmap[top]["parent_id"]:
+            top = cmap[top]["parent_id"]
         rest = max(0, need - rf["menge"]) if rf["status"] != "offen" else 0
         out.append(dict(item_id=it["id"], name=it["name"], kategorie=it["kategorie"],
-                        liste=kat_liste().get(it["kategorie"], "Allgemein"),
+                        liste=klist.get(it["kategorie"], first_liste),
                         ort=" › ".join(path_of(cmap, it["container_id"])), mangel=r["status"], ist=r["ist"],
                         verfall_datum=r["verfall_datum"], bemerkung=r["bemerkung"], need=need, menge=rf["menge"],
-                        refill_status=rf["status"], rest=rest, bestellt=rf["bestellt"]))
+                        refill_status=rf["status"], rest=rest, bestellt=rf["bestellt"],
+                        bestellt_von=rf["bestellt_von"], bestellt_am=rf["bestellt_am"], top_id=top))
     out.sort(key=lambda x: (x["liste"], x["ort"], x["name"]))
     return out
+
+
+def resteliste(cid, liste_id):
+    """Resteliste (Bestellung/Fehlmeldung) einer Nachfüllliste für ein Fahrzeug: Metadaten + Zeilen."""
+    c = get_check(cid)
+    li = q1("SELECT id, name, entnahme, titel FROM nachliste WHERE id=?", (liste_id,))
+    if not li:
+        abort(404)
+    art = {r["name"]: r for r in q("SELECT * FROM artikel")}
+    rows = []
+    done = None
+    for ln in mangel_lines(cid):
+        if ln["liste"] != li["name"] or ln["rest"] <= 0:
+            continue
+        a = art.get(ln["name"], {})
+        rows.append(dict(name=ln["name"], menge=ln["rest"], bestellnr=a.get("bestellnr") or "", lieferant=a.get("lieferant") or ""))
+        if ln["bestellt"] and ln["bestellt_von"]:
+            done = (ln["bestellt_von"], (ln["bestellt_am"] or "")[:16].replace("T", " "))
+    meta = dict(titel=li["titel"] or li["name"], liste=li["name"], entnahme=li["entnahme"], rufname=c["rufname"],
+                kennzeichen=c["kennzeichen"], wache=c["wache"] or "", datum=c["datum"],
+                art_name=CHECK_ARTEN.get(c["art"], "Monatscheck"), offen=c["status"] == "offen",
+                erstellt=datetime.datetime.now().strftime("%d.%m.%Y %H:%M"), von=auth_name(), weitergegeben=done)
+    return meta, rows
+
+
+@app.route("/check/<int:cid>/resteliste")
+def resteliste_page(cid):
+    meta, rows = resteliste(cid, request.args.get("liste", type=int) or 0)
+    return render_template_string(RESTE_PAGE, m=meta, rows=rows)
+
+
+@app.route("/check/<int:cid>/resteliste.pdf")
+def resteliste_pdf(cid):
+    import io
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+    from reportlab.lib.units import mm
+    from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+    meta, rows = resteliste(cid, request.args.get("liste", type=int) or 0)
+    ss = getSampleStyleSheet()
+    h1 = ParagraphStyle("h1", parent=ss["Heading1"], fontSize=18, spaceAfter=4)
+    nrm = ParagraphStyle("n", parent=ss["Normal"], fontSize=11, leading=14)
+    sm = ParagraphStyle("s", parent=ss["Normal"], fontSize=9, leading=12, textColor=colors.HexColor("#555555"))
+    buf = io.BytesIO()
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=16 * mm,
+                            title="%s – %s" % (meta["titel"], meta["kennzeichen"]))
+    esc = lambda t: (t or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    el = [Paragraph(esc(meta["titel"]), h1),
+          Paragraph("<b>Fahrzeug:</b> %s · %s &nbsp;&nbsp; <b>Wache:</b> %s" % (esc(meta["rufname"]), esc(meta["kennzeichen"]), esc(meta["wache"])), nrm),
+          Paragraph("<b>Check:</b> %s vom %s%s" % (esc(meta["art_name"]), esc(meta["datum"]),
+                    " (noch nicht abgeschlossen)" if meta["offen"] else ""), nrm)]
+    if meta["entnahme"]:
+        el.append(Paragraph("<b>Entnahme aus:</b> %s" % esc(meta["entnahme"]), nrm))
+    el.append(Spacer(1, 6 * mm))
+    if rows:
+        data = [["Material", "Menge", "Bestellnr."]] + [[Paragraph(esc(r["name"]), nrm), str(r["menge"]), esc(r["bestellnr"])] for r in rows]
+        t = Table(data, colWidths=[110 * mm, 20 * mm, 44 * mm], repeatRows=1)
+        t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8eef5")), ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                               ("FONTSIZE", (0, 0), (-1, -1), 11), ("ALIGN", (1, 0), (1, -1), "CENTER"),
+                               ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#999999")),
+                               ("TOPPADDING", (0, 0), (-1, -1), 5), ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))
+        el.append(t)
+    else:
+        el.append(Paragraph("Nichts zu bestellen.", nrm))
+    el.append(Spacer(1, 10 * mm))
+    if meta["weitergegeben"]:
+        el.append(Paragraph("Weitergegeben/bestellt von %s am %s" % (esc(meta["weitergegeben"][0]), esc(meta["weitergegeben"][1])), nrm))
+    else:
+        el.append(Paragraph("Weitergegeben an: ______________________ &nbsp; am: ____________ &nbsp; Name: ______________________", nrm))
+    el.append(Spacer(1, 6 * mm))
+    el.append(Paragraph("Erstellt am %s von %s · Fahrzeugcheck %s" % (esc(meta["erstellt"]), esc(meta["von"]), esc(version.VERSION)), sm))
+    doc.build(el)
+    fn = "Resteliste_%s_%s.pdf" % (meta["kennzeichen"].replace(" ", "").replace("/", "-"), meta["datum"])
+    from flask import Response
+    return Response(buf.getvalue(), mimetype="application/pdf", headers={"Content-Disposition": 'inline; filename="%s"' % fn})
 
 
 @app.get("/api/check/<int:cid>/mangel")
 def api_mangel(cid):
     c = get_check(cid)
-    return jsonify(check=c, lines=mangel_lines(cid), art_name=CHECK_ARTEN.get(c["art"], "Monatscheck"))
+    cmap = container_map(c["template_id"])
+    tops = [dict(id=v["id"], name=v["name"]) for v in cmap.values() if not v["parent_id"]]
+    return jsonify(check=c, lines=mangel_lines(cid), listen=nachlisten(), tops=tops,
+                   art_name=CHECK_ARTEN.get(c["art"], "Monatscheck"))
 
 
 @app.post("/api/check/<int:cid>/refill")
@@ -498,8 +605,26 @@ def api_refill(cid):
     menge = int(d.get("menge") or 0) if st == "aufgefuellt" else 0
     ex("INSERT INTO refill(check_id,item_id,menge,status,bearbeiter,updated_at) VALUES(?,?,?,?,?,?)"
        " ON CONFLICT(check_id,item_id) DO UPDATE SET menge=excluded.menge, status=excluded.status,"
-       " bearbeiter=excluded.bearbeiter, updated_at=excluded.updated_at, bestellt=0",
+       " bearbeiter=excluded.bearbeiter, updated_at=excluded.updated_at, bestellt=0, bestellt_von=NULL, bestellt_am=NULL",
        (cid, d["item_id"], menge, st, auth_name(), now()))
+    return jsonify(ok=True)
+
+
+@app.post("/api/check/<int:cid>/bestellt")
+def api_check_ordered(cid):
+    """Mitarbeiter gibt die Resteliste einer Nachfüllliste für dieses Fahrzeug weiter (bzw. nimmt das zurück)."""
+    get_check(cid)
+    d = request.get_json(force=True)
+    liste = d.get("liste")
+    undo = bool(d.get("undo"))
+    for ln in mangel_lines(cid):
+        if ln["liste"] != liste or ln["rest"] <= 0:
+            continue
+        if undo:
+            ex("UPDATE refill SET bestellt=0, bestellt_von=NULL, bestellt_am=NULL WHERE check_id=? AND item_id=?", (cid, ln["item_id"]))
+        elif not ln["bestellt"]:
+            ex("UPDATE refill SET bestellt=1, bestellt_von=?, bestellt_am=? WHERE check_id=? AND item_id=?",
+               (auth_name(), now(), cid, ln["item_id"]))
     return jsonify(ok=True)
 
 
@@ -522,14 +647,15 @@ def api_order():
     res = sorted(agg.values(), key=lambda x: (x["liste"], x["name"]))
     for r in res:
         r["bestellnr"] = art.get(r["name"], {}).get("bestellnr", "")
-    return jsonify(lines=res)
+    return jsonify(lines=res, listen=nachlisten())
 
 
 @app.post("/api/bestellung/bestellt")
 def api_ordered():
     d = request.get_json(force=True)
     for cid, iid in d.get("keys", []):
-        ex("UPDATE refill SET bestellt=1 WHERE check_id=? AND item_id=?", (cid, iid))
+        ex("UPDATE refill SET bestellt=1, bestellt_von=?, bestellt_am=? WHERE check_id=? AND item_id=?",
+           (auth_name(), now(), cid, iid))
     return jsonify(ok=True)
 
 
@@ -645,6 +771,7 @@ def api_admin():
                    kennzeichen=q("SELECT k.*, (SELECT COUNT(*) FROM chk c WHERE c.kennzeichen=k.kz) AS n_checks FROM kennzeichen k ORDER BY k.bauart, k.ersatz, k.kz"),
                    typen=typen_info()[0], typen_kurz=typen_info()[1], typen_name=typen_info()[3], bauart_name=typen_info()[2],
                    kategorien=q("SELECT k.*, (SELECT COUNT(*) FROM artikel a WHERE a.kategorie=k.name AND (a.id IN (SELECT artikel_id FROM item WHERE aktiv=1) OR a.id NOT IN (SELECT artikel_id FROM item))) AS n FROM kategorie k ORDER BY COALESCE(k.sort, 1000 + k.id), k.id"),
+                   nachlisten=[dict(l, n=(q1("SELECT COUNT(*) AS n FROM kategorie WHERE liste=?", (l["name"],)) or {"n": 0})["n"]) for l in nachlisten()],
                    artikel_alle=q("SELECT id, name, kategorie, bestellnr, lieferant FROM artikel WHERE " + SICHTBAR),
                    verfall_vorlauf=int(get_setting("verfall_vorlauf", "1")),
                    verfall_vorlauf_quartal=int(get_setting("verfall_vorlauf_quartal", "3")))
@@ -782,7 +909,8 @@ def api_kat_add():
         return jsonify(error="Bitte einen Namen angeben."), 400
     if q1("SELECT 1 AS x FROM kategorie WHERE lower(name)=lower(?)", (n,)):
         return jsonify(error="Diese Kategorie gibt es bereits."), 409
-    return jsonify(id=ex("INSERT INTO kategorie(name,liste) VALUES(?,'Allgemein')", (n,)))
+    ls = nachlisten()
+    return jsonify(id=ex("INSERT INTO kategorie(name,liste) VALUES(?,?)", (n, ls[0]["name"] if ls else "Allgemein")))
 
 
 @app.patch("/api/admin/kategorie/<int:kid>")
@@ -791,7 +919,7 @@ def api_kat_patch(kid):
     k = q1("SELECT * FROM kategorie WHERE id=?", (kid,))
     if not k:
         abort(404)
-    if d.get("liste") in ("Allgemein", "Medikamente"):
+    if d.get("liste") and q1("SELECT 1 AS x FROM nachliste WHERE name=?", (d["liste"],)):
         ex("UPDATE kategorie SET liste=? WHERE id=?", (d["liste"], kid))
     n = (d.get("name") or "").strip()
     if n and n != k["name"]:
@@ -816,6 +944,55 @@ def api_kat_del(kid):
     ex("UPDATE artikel SET kategorie=? WHERE kategorie=?", (rest["name"], k["name"]))
     ex("DELETE FROM kategorie WHERE id=?", (kid,))
     return jsonify(ok=True)
+
+
+@app.post("/api/admin/nachliste")
+def api_nl_add():
+    d = request.get_json(force=True)
+    n = (d.get("name") or "").strip()
+    if not n:
+        return jsonify(error="Bitte einen Namen angeben."), 400
+    if q1("SELECT 1 AS x FROM nachliste WHERE lower(name)=lower(?)", (n,)):
+        return jsonify(error="Diese Nachfüllliste gibt es bereits."), 409
+    mx = q1("SELECT COALESCE(MAX(sort), 0) AS m FROM nachliste")["m"]
+    return jsonify(id=ex("INSERT INTO nachliste(name,entnahme,titel,sort) VALUES(?,?,?,?)",
+                         (n, (d.get("entnahme") or "").strip(), (d.get("titel") or "").strip() or "Bestellung " + n, mx + 1)))
+
+
+@app.patch("/api/admin/nachliste/<int:lid>")
+def api_nl_patch(lid):
+    d = request.get_json(force=True)
+    l = q1("SELECT * FROM nachliste WHERE id=?", (lid,))
+    if not l:
+        abort(404)
+    for f in ("entnahme", "titel"):
+        if f in d:
+            ex("UPDATE nachliste SET %s=? WHERE id=?" % f, ((d[f] or "").strip(), lid))
+    n = (d.get("name") or "").strip()
+    if n and n != l["name"]:
+        if q1("SELECT 1 AS x FROM nachliste WHERE lower(name)=lower(?) AND id<>?", (n, lid)):
+            return jsonify(error="Diese Nachfüllliste gibt es bereits."), 409
+        ex("UPDATE nachliste SET name=? WHERE id=?", (n, lid))
+        ex("UPDATE kategorie SET liste=? WHERE liste=?", (n, l["name"]))
+    return jsonify(ok=True)
+
+
+@app.delete("/api/admin/nachliste/<int:lid>")
+def api_nl_del(lid):
+    l = q1("SELECT * FROM nachliste WHERE id=?", (lid,))
+    if not l:
+        abort(404)
+    if q1("SELECT 1 AS x FROM kategorie WHERE liste=?", (l["name"],)):
+        return jsonify(error="Dieser Liste sind noch Kategorien zugeordnet. Bitte zuerst die Kategorien einer anderen Liste zuordnen."), 409
+    if q1("SELECT COUNT(*) AS n FROM nachliste")["n"] <= 1:
+        return jsonify(error="Mindestens eine Nachfüllliste muss bestehen bleiben."), 409
+    ex("DELETE FROM nachliste WHERE id=?", (lid,))
+    return jsonify(ok=True)
+
+
+@app.post("/api/admin/nachliste-reihenfolge")
+def api_nl_order():
+    return _set_order("nachliste", [int(x) for x in (request.get_json(force=True).get("order") or [])])
 
 
 @app.post("/api/admin/setting")

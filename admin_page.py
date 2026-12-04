@@ -61,11 +61,11 @@ const PRUEF=['Menge','Vorhanden','Funktion','Datum','Messwert','Gerätecheck'];
 let KATS=[];
 let A=null,tab=(location.hash||'').slice(1)||'artikel',q='',fGilt='',fKat='',fVerf=false,fMehr=false,selA=null,selC=null;
 const NAV=[
- ['Checkliste',[['artikel','Artikel'],['behaelter','Behältnisse'],['fahrzeugpr','Fahrzeugprüfung'],['kat','Kategorien'],['liste','Baureihen & Soll-Listen']]],
+ ['Checkliste',[['artikel','Artikel'],['behaelter','Behältnisse'],['fahrzeugpr','Fahrzeugprüfung'],['kat','Kategorien'],['nachl','Nachfülllisten'],['liste','Baureihen & Soll-Listen']]],
  ['Fahrzeuge',[['regel','Regelfahrzeuge'],['ersatz','Ersatzfahrzeuge'],['typen','Fahrzeugtypen'],['wachen','Rettungswachen']]],
  ['System',[['sys','Einstellungen']].concat(ME.rolle==='admin'?[['benutzer','Benutzer']]:[])]];
-const VIEWS={artikel:()=>vArtikel(),behaelter:()=>vBehaelter(false),fahrzeugpr:()=>vBehaelter(true),kat:()=>vKat(),liste:()=>vListe(),regel:()=>{fzMode='regel';return vFz();},ersatz:()=>{fzMode='ersatz';return vFz();},typen:()=>vTypen(),wachen:()=>vWachen(),sys:()=>vSys(),benutzer:()=>vUsers()};
-const cnt=k=>!A?'':({artikel:Object.keys(A.arts||{}).length,kat:A.kategorien.length,liste:A.templates.length,regel:A.rufnamen.length,ersatz:A.kennzeichen.filter(x=>x.ersatz).length,typen:Object.keys(A.typen).length,wachen:A.wachen.length,benutzer:A.users?A.users.benutzer.length:''})[k]||'';
+const VIEWS={artikel:()=>vArtikel(),behaelter:()=>vBehaelter(false),fahrzeugpr:()=>vBehaelter(true),kat:()=>vKat(),nachl:()=>vNachl(),liste:()=>vListe(),regel:()=>{fzMode='regel';return vFz();},ersatz:()=>{fzMode='ersatz';return vFz();},typen:()=>vTypen(),wachen:()=>vWachen(),sys:()=>vSys(),benutzer:()=>vUsers()};
+const cnt=k=>!A?'':({artikel:Object.keys(A.arts||{}).length,kat:A.kategorien.length,nachl:A.nachlisten.length,liste:A.templates.length,regel:A.rufnamen.length,ersatz:A.kennzeichen.filter(x=>x.ersatz).length,typen:Object.keys(A.typen).length,wachen:A.wachen.length,benutzer:A.users?A.users.benutzer.length:''})[k]||'';
 window.addEventListener('hashchange',()=>{const k=location.hash.slice(1);if(k&&k!==tab&&A){tab=k;render();}});
 function go(k){tab=k;try{history.replaceState(null,'','#'+k);}catch(e){}render();window.scrollTo(0,0);}
 
@@ -341,10 +341,20 @@ function vWachen(){
    <p><input id="nw" placeholder="Neue Wache" style="max-width:300px;display:inline-block"> <button onclick="addW()">Hinzufügen</button></p></div>`;
 }
 function vKat(){
-  return `<div class="card"><h2 style="margin-top:0">Artikel-Kategorien</h2><p class="muted">Die Kategorie bestimmt, auf welcher Nachfüllliste ein Artikel erscheint: <b>Allgemein</b> = Materiallager, <b>Medikamente</b> = Medikamententresor. Eine Umbenennung gilt für alle Artikel der Kategorie. Mit ▲▼ legen Sie die Reihenfolge fest, in der die Kategorien in Auswahl und Filtern erscheinen.</p>
-   ${A.kategorien.map((k,ix,arr)=>`<div class="lrow"><input class="grow" value="${esc(k.name)}" onchange="katP(${k.id},{name:this.value})" aria-label="Name"><select style="max-width:230px" onchange="katP(${k.id},{liste:this.value})" aria-label="Nachfüllliste"><option ${k.liste==='Allgemein'?'selected':''} value="Allgemein">Allgemein (Materiallager)</option><option ${k.liste==='Medikamente'?'selected':''} value="Medikamente">Medikamente (Tresor)</option></select><span class="muted num">${k.n} Artikel</span><button class="small" ${ix===0?'disabled':''} onclick="moveSort('kategorie',${k.id},-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="moveSort('kategorie',${k.id},1)" title="nach unten">▼</button><button class="small" onclick="katDel(${k.id})" title="Kategorie löschen">✕</button></div>`).join('')}
+  return `<div class="card"><h2 style="margin-top:0">Artikel-Kategorien</h2><p class="muted">Die Kategorie bestimmt, auf welcher Nachfüllliste ein Artikel erscheint. Die Listen (Name, Entnahmeort, Bestelltitel) pflegst du unter <a href="#nachl" onclick="go('nachl');return false">Nachfülllisten</a>. Eine Umbenennung der Kategorie gilt für alle Artikel. Mit ▲▼ legst du die Reihenfolge in Auswahl und Filtern fest.</p>
+   <div class="lrow muted" style="font-size:.85em"><span class="grow">Kategorie</span><span style="width:230px">Nachfüllliste (Entnahme)</span><span class="num">Artikel</span><span style="width:124px;text-align:center">Ordnen / Löschen</span></div>
+   ${A.kategorien.map((k,ix,arr)=>`<div class="lrow"><input class="grow" value="${esc(k.name)}" onchange="katP(${k.id},{name:this.value})" aria-label="Name"><select style="max-width:230px" onchange="katP(${k.id},{liste:this.value})" aria-label="Nachfüllliste">${A.nachlisten.map(l=>`<option value="${esc(l.name)}" ${k.liste===l.name?'selected':''}>${esc(l.name)}${l.entnahme?' ('+esc(l.entnahme)+')':''}</option>`).join('')}</select><span class="muted num">${k.n} Artikel</span><button class="small" ${ix===0?'disabled':''} onclick="moveSort('kategorie',${k.id},-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="moveSort('kategorie',${k.id},1)" title="nach unten">▼</button><button class="small" onclick="katDel(${k.id})" title="Kategorie löschen">✕</button></div>`).join('')}
    <p><input id="nk" placeholder="Neue Kategorie" style="max-width:260px;display:inline-block"> <button onclick="katAdd()">Hinzufügen</button></p></div>`;
 }
+function vNachl(){
+  return `<div class="card"><h2 style="margin-top:0">Nachfülllisten</h2><p class="muted">Beim Nachfüllen eines Checks und in der Bestellung wird jede Liste getrennt geführt. <b>Entnahme aus</b> sagt, wo das Material geholt wird. Der <b>Titel der Bestellung</b> steht als Überschrift auf der Bestellseite und beim „Als Text kopieren“. Welche Kategorie zu welcher Liste gehört, stellst du unter Kategorien ein.</p>
+   <div class="lrow muted" style="font-size:.85em"><span style="width:200px">Name der Liste</span><span style="width:190px">Entnahme aus</span><span class="grow">Titel der Bestellung</span><span class="num">Kategorien</span><span style="width:124px;text-align:center">Ordnen / Löschen</span></div>
+   ${A.nachlisten.map((l,ix,arr)=>`<div class="lrow"><input style="width:200px" value="${esc(l.name)}" onchange="nlP(${l.id},{name:this.value})" aria-label="Name"><input style="width:190px" value="${esc(l.entnahme)}" placeholder="z. B. Materiallager" onchange="nlP(${l.id},{entnahme:this.value})" aria-label="Entnahme aus"><input class="grow" value="${esc(l.titel)}" onchange="nlP(${l.id},{titel:this.value})" aria-label="Titel der Bestellung"><span class="muted num">${l.n}</span><button class="small" ${ix===0?'disabled':''} onclick="moveSort('nachliste',${l.id},-1)" title="nach oben">▲</button><button class="small" ${ix===arr.length-1?'disabled':''} onclick="moveSort('nachliste',${l.id},1)" title="nach unten">▼</button><button class="small" onclick="nlDel(${l.id})" title="Liste löschen">✕</button></div>`).join('')}
+   <div class="bar" style="margin-top:12px"><input id="nl_n" placeholder="Neue Liste, z. B. Sauerstofflager" style="max-width:260px"><input id="nl_e" placeholder="Entnahme aus" style="max-width:200px"><button onclick="nlAdd()">Hinzufügen</button></div></div>`;
+}
+const nlP=(id,p)=>wrap(api('/api/admin/nachliste/'+id,p,'PATCH'));
+function nlDel(id){if(confirm('Nachfüllliste löschen?'))wrap(api('/api/admin/nachliste/'+id,undefined,'DELETE'));}
+function nlAdd(){const n=($('#nl_n').value||'').trim();if(!n)return alert('Bitte einen Namen angeben.');wrap(api('/api/admin/nachliste',{name:n,entnahme:$('#nl_e').value}));}
 function vSys(){
   return `<div class="card"><h2 style="margin-top:0">Verfallsvorlauf Monatscheck</h2><label>Monate (0 = nur laufender Monat, 1 = auch Folgemonat)</label>
    <input type="number" min="0" max="6" value="${A.verfall_vorlauf}" style="max-width:120px" onchange="api('/api/admin/setting',{key:'verfall_vorlauf',value:this.value}).then(()=>toast('Gespeichert'))">
@@ -371,7 +381,7 @@ async function merge(id){const to=$('#mrg').value;if(!to)return alert('Bitte Zie
 function addPlace(aid){const a=A.arts[aid];wrap(api('/api/admin/item',{container_id:$('#addc').value,name:a.name,soll:$('#adds').value}));}
 function addToC(cid){const n=$('#nn').value.trim();if(!n)return;wrap(api('/api/admin/item',{container_id:cid,name:n,soll:$('#ns').value}));}
 function typMove(k,d){const o=Object.keys(A.typen),i=o.indexOf(k),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];wrap(api('/api/admin/fahrzeugtyp-reihenfolge',{order:o}));}
-function moveSort(what,id,d){const list=what==='wache'?A.wachen:A.kategorien,o=list.map(x=>x.id),i=o.indexOf(id),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];wrap(api('/api/admin/'+what+'-reihenfolge',{order:o}));}
+function moveSort(what,id,d){const list=what==='wache'?A.wachen:what==='nachliste'?A.nachlisten:A.kategorien,o=list.map(x=>x.id),i=o.indexOf(id),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];wrap(api('/api/admin/'+what+'-reihenfolge',{order:o}));}
 const wP=(id,p)=>wrap(api('/api/admin/wache/'+id,p,'PATCH'));
 const typP=(k,p)=>wrap(api('/api/admin/fahrzeugtyp/'+k,p,'PATCH'));
 async function addW(){await api('/api/admin/wache',{name:$('#nw').value});reload();}

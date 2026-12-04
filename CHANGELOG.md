@@ -2,6 +2,17 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.13.0 – 2026-12-04
+- Nachfüllen schon im laufenden Check: In der Check-Seite steht „Nachfüllliste (n offen)“, und bei jedem Bereich mit Mängeln „Jetzt nachfüllen“. Die Nachfüllseite lässt sich nach Bereich filtern, sodass der Mitarbeiter nach einem fertigen Behältnis (z. B. Notfallrucksack) sofort auffüllen oder „nicht verfügbar“ melden kann
+- Neuer Haken „Resteliste weitergegeben / bestellt“ je Nachfüllliste und Fahrzeug für alle Mitarbeiter (mit Name und Zeit, zurücknehmbar). Die Sammelseite „Bestellung“ der Leitung blendet weitergegebene Positionen aus. Ändert sich eine Position danach, ist sie wieder offen
+- Export der Resteliste je Nachfüllliste und Fahrzeug: eigene Druckansicht und PDF (Fahrzeug, Wache, Check, Material, Menge, Bestellnummer, Feld „weitergegeben an“). E-Mail-Versand folgt später
+
+## 0.12.0 – 2026-12-04
+- Nachfülllisten sind pflegbar (Konfiguration › Nachfülllisten): eigener Name, „Entnahme aus“ und Titel der Bestellung je Liste, neue Listen anlegen, umbenennen, ordnen, löschen. Kategorien ordnest du einer beliebigen Liste zu. Nachfüllseite, Bestellseite und „Als Text kopieren“ nutzen diese Listen. Die bisherigen Listen „Allgemein“ und „Medikamente“ bleiben als Standard bestehen
+
+## 0.11.5 – 2026-12-04
+- Kategorien: Spaltenüberschriften (Kategorie, Nachfüllliste, Artikel, Ordnen / Löschen)
+
 ## 0.11.4 – 2026-12-04
 - Vorbereitung Prüfbogen als PDF: PDF-Bibliothek (ReportLab) im Image installiert und ein Baustein zum Erzeugen des Bogens abgelegt. Noch nicht in der Oberfläche sichtbar; Layout und Einbindung folgen
 

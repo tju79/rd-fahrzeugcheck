@@ -123,12 +123,13 @@ CHECK_PAGE = HEAD + """
 <script>const ID={{cid}};</script>
 {% raw %}<script>
 """ + COMMON_JS + """
-let S=null,cur=null,open={},draft={};
+let S=null,cur=null,open={},draft={},ML=[];
+async function loadM(){try{ML=(await api('/api/check/'+ID+'/mangel')).lines;}catch(e){}}
 const ST={ok:'OK',fehlt:'Fehlt',zu_wenig:'Zu wenig',abgelaufen:'Abgelaufen',defekt:'Defekt',na:'Nicht vorhanden'};
-async function load(){S=await api('/api/check/'+ID);await loadFehler();if(S.tops.length&&(!cur||!S.tops.find(t=>t.id==cur)))cur=S.tops[0].id;render();showWho();}
+async function load(){S=await api('/api/check/'+ID);await loadFehler();await loadM();if(S.tops.length&&(!cur||!S.tops.find(t=>t.id==cur)))cur=S.tops[0].id;render();showWho();}
 async function poll(){
   if(!S)return;const a=document.activeElement;if(a&&['INPUT','TEXTAREA','SELECT'].includes(a.tagName))return;
-  try{const st=await api('/api/check/'+ID+'/state');S.results=st.results;S.claims=st.claims;S.status=st.status;S.check.status=st.status;render();}catch(e){}
+  try{const st=await api('/api/check/'+ID+'/state');S.results=st.results;S.claims=st.claims;S.status=st.status;S.check.status=st.status;await loadM();render();}catch(e){}
 }
 const topItems=t=>S.items.filter(i=>i.top==t);
 const answered=t=>topItems(t).filter(i=>S.results[i.id]).length;
@@ -165,6 +166,7 @@ function render(){
   const total=S.items.length,done=S.items.filter(i=>S.results[i.id]).length;
   let h=`<h1>${esc(c.rufname)} · ${esc(c.kennzeichen)} <span class="badge ${c.art==='quartal'?'b-warn':'b-part'}">${esc(S.art_name)}</span></h1><div class="muted">${esc(S.typen[c.typ])} · ${esc(c.wache)} · ${esc(c.datum)} · ${S.template?esc(S.template.name)+' · ':''}Soll-Liste: ${esc(c.template_version)}</div>`;
   if(closed)h+=`<div class="bar"><span class="badge b-ok">Check abgeschlossen</span><a href="/check/${ID}/nachfuellen"><button class="pri">Zur Nachfüllliste</button></a><button onclick="reopen()">Wieder öffnen</button></div>`;
+  if(!closed&&ML.length){const o=ML.filter(l=>l.refill_status==='offen').length;h+=`<div class="bar"><a href="/check/${ID}/nachfuellen"><button class="${o?'pri':''}">Nachfüllliste${o?' ('+o+' offen)':''}</button></a><span class="muted">${ML.length} Mängel bisher · du kannst schon während des Checks auffüllen oder als „nicht verfügbar“ melden.</span></div>`;}
   h+=`<div class="bar"><b>${done} / ${total}</b> Positionen erfasst<span class="muted">· Verfallsgrenze: ${esc(S.grenze)} (bis dahin ablaufende Artikel werden als „abgelaufen“ erfasst)</span></div><div class="tabs">`;
   h+=S.tops.map(t=>{const a=answered(t.id),n=topItems(t.id).length,cl=claimOf(t.id);
     return `<div class="tab ${cur==t.id?'act':''} ${a===n?'done':''}" onclick="cur=${t.id};render()">${esc(t.name)}<small>${a}/${n}${cl?' · '+esc(cl.bearbeiter)+(cl.state==='fertig'?' ✔':' …'):''}</small></div>`;}).join('')+'</div>';
@@ -178,6 +180,8 @@ function render(){
     else h+=`<span>${cl.state==='fertig'?'✔ Abgezeichnet von':'In Arbeit:'} <b>${esc(cl.bearbeiter)}</b></span>`+(cl.state==='fertig'?'':`<button class="good" onclick="claim('fertig')">Bereich abzeichnen</button>`)+`<button onclick="claim('frei')">${cl.state==='fertig'?'Wieder öffnen':'Freigeben'}</button>`;
     h+='</div>';
   }
+  {const bm=ML.filter(l=>l.top_id==cur),bo=bm.filter(l=>l.refill_status==='offen').length;
+   if(bm.length&&!closed)h+=`<div class="bar noprint"><span><b>${bm.length}</b> Mängel in diesem Bereich${bo?', <b>'+bo+'</b> noch nicht behoben':' – alle bearbeitet'}</span><a href="/check/${ID}/nachfuellen?bereich=${cur}"><button class="${bo?'pri':''}">Jetzt nachfüllen</button></a></div>`;}
   let last=null;
   for(const it of topItems(cur)){const p=it.pfad.join(' › ');if(p!==last){h+=p?`<h3>${esc(p)}</h3>`:'';last=p;}h+=row(it);}
   h+='</div>';
@@ -190,7 +194,7 @@ function toggle(id){open[id]=!open[id];render();}
 function pick(id,k){draft[id]=Object.assign(draft[id]||{},{status:k});render();}
 async function save(id,p){
   const n=myName();if(!n)return;p.item_id=id;p.bearbeiter=n;
-  try{const r=await api('/api/check/'+ID+'/result',p);S.results[id]=r.result;open[id]=false;delete draft[id];
+  try{const r=await api('/api/check/'+ID+'/result',p);S.results[id]=r.result;open[id]=false;delete draft[id];await loadM();
     if(p.status==='ok'&&r.result.status==='abgelaufen')toast('Verfallsdatum zu nah: als „abgelaufen“ erfasst');render();}catch(e){alert(e.message);}
 }
 function quickOk(id){save(id,{status:'ok',verfall_datum:(($('#vd'+id)||{}).value||''),messwert:(($('#mw'+id)||{}).value||'')});}
@@ -202,7 +206,7 @@ async function claim(state){
   const n=myName();if(!n)return;
   if(state==='fertig'){const open_=topItems(cur).filter(i=>!S.results[i.id]).length;if(open_&&!confirm(open_+' Positionen ohne Eintrag. Trotzdem abzeichnen?'))return;}
   await api('/api/check/'+ID+'/claim',{container_id:cur,bearbeiter:n,state});poll();
-  const st=await api('/api/check/'+ID+'/state');S.claims=st.claims;render();
+  const st=await api('/api/check/'+ID+'/state');S.claims=st.claims;await loadM();render();
 }
 async function finish(){
   const total=S.items.length,done=S.items.filter(i=>S.results[i.id]).length;
@@ -223,14 +227,18 @@ NACHFUELLEN_PAGE = HEAD + """
 <script>const ID={{cid}};</script>
 {% raw %}<script>
 """ + COMMON_JS + """
-let D=null;
+let D=null,F=(new URLSearchParams(location.search).get('bereich')||null);if(F)F=+F;
+function setF(v){F=v;render();}
 const MS={fehlt:'Fehlt',zu_wenig:'Zu wenig',abgelaufen:'Abgelaufen',defekt:'Defekt'};
 async function load(){D=await api('/api/check/'+ID+'/mangel');render();showWho();}
 function render(){
   const c=D.check;let h=`<h1>Nachfüllen: ${esc(c.rufname)} · ${esc(c.kennzeichen)}</h1><div class="muted">${esc(D.art_name)} · ${esc(c.datum)} · Check ${c.status==='offen'?'<b>noch offen</b>':'abgeschlossen'} · <a href="/check/${ID}">zurück zum Check</a></div>`;
-  for(const [liste,lager] of [['Allgemein','Materiallager'],['Medikamente','Medikamententresor']]){
-    const ls=D.lines.filter(l=>l.liste===liste);
-    h+=`<div class="card"><h2 style="margin-top:0">${liste} <span class="muted">· Entnahme aus: ${lager}</span></h2>`;
+  const tc=D.tops.map(t=>[t,D.lines.filter(l=>l.top_id===t.id).length]).filter(x=>x[1]);
+  if(tc.length>1||F)h+='<div class="tabs noprint"><div class="tab '+(F?'':'act')+'" onclick="setF(null)">Alle Bereiche<small>'+D.lines.length+'</small></div>'+tc.map(([t,n])=>'<div class="tab '+(F===t.id?'act':'')+'" onclick="setF('+t.id+')">'+esc(t.name)+'<small>'+n+'</small></div>').join('')+'</div>';
+  const VL=F?D.lines.filter(l=>l.top_id===F):D.lines;
+  for(const LI of D.listen){
+    const liste=LI.name,ls=VL.filter(l=>l.liste===liste);
+    h+=`<div class="card"><h2 style="margin-top:0">${esc(liste)}${LI.entnahme?` <span class="muted">· Entnahme aus: ${esc(LI.entnahme)}</span>`:''}</h2>`;
     if(!ls.length)h+='<div class="muted">Nichts nachzufüllen.</div>';
     for(const l of ls){
       const done=l.refill_status!=='offen';
@@ -241,22 +249,46 @@ function render(){
   }
   const miss=D.lines.filter(l=>l.rest>0);
   h+='<h2>Bestellung / Fehlmeldung</h2>';
-  for(const [liste,tit] of [['Allgemein','Bestellung Materiallager'],['Medikamente','Fehlmeldung Medikamente (Tresor-Team, Bestellung über Apotheke)']]){
-    const ls=miss.filter(l=>l.liste===liste);
+  for(const LI of D.listen){
+    const liste=LI.name,tit=esc(LI.titel||LI.name),ls=miss.filter(l=>l.liste===liste);
     h+=`<div class="card"><h3 style="margin-top:0">${tit} – für Fahrzeug ${esc(c.kennzeichen)}</h3>`;
-    h+=ls.length?'<table><tr><th>Material</th><th>Menge</th></tr>'+ls.map(l=>`<tr><td>${esc(l.name)}</td><td>${l.rest}</td></tr>`).join('')+'</table><p class="noprint"><button onclick="window.print()">Drucken</button> <button onclick="copy(\\''+liste+'\\')">Als Text kopieren</button></p>':'<div class="muted">Nichts zu bestellen (oder noch nicht bearbeitet).</div>';
+    if(c.status==='offen'&&ls.length)h+='<div class="hint">Check noch nicht abgeschlossen – die Mengen können sich noch ändern.</div>';
+    h+=ls.length?'<table><tr><th>Material</th><th>Menge</th></tr>'+ls.map(l=>`<tr><td>${esc(l.name)}</td><td>${l.rest}</td></tr>`).join('')+'</table><p class="noprint"><a href="/check/'+ID+'/resteliste?liste='+LI.id+'" target="_blank"><button>Druckansicht</button></a> <a href="/check/'+ID+'/resteliste.pdf?liste='+LI.id+'" target="_blank"><button>PDF</button></a> <button onclick="copy('+LI.id+')">Als Text kopieren</button></p>'+ordBar(LI,ls):'<div class="muted">Nichts zu bestellen (oder noch nicht bearbeitet).</div>';
     h+='</div>';
   }
   $('#app').innerHTML=h;
+}
+function ordBar(LI,ls){
+  const all=ls.every(l=>l.bestellt),any=ls.some(l=>l.bestellt),o=ls.find(l=>l.bestellt_von);
+  if(all)return '<div class="bar noprint"><span class="badge b-ok">weitergegeben / bestellt</span><span class="muted">'+(o?'von '+esc(o.bestellt_von)+' am '+esc((o.bestellt_am||'').slice(0,16).replace('T',' ')):'')+'</span><button class="small" onclick="ord('+LI.id+',true)">Zurücknehmen</button></div>';
+  return '<div class="bar noprint">'+(any?'<span class="muted">Teilweise weitergegeben – neue Positionen sind noch offen.</span>':'')+'<button class="good" onclick="ord('+LI.id+',false)">Resteliste weitergegeben / bestellt</button></div>';
+}
+async function ord(id,undo){
+  const LI=D.listen.find(x=>x.id===id),n=myName();if(!n)return;
+  const op=D.lines.filter(l=>l.liste===LI.name&&l.refill_status==='offen').length;
+  if(!undo&&op&&!confirm(op+' Positionen dieser Liste sind noch nicht bearbeitet und stehen nicht in der Resteliste. Trotzdem als weitergegeben markieren?'))return;
+  await api('/api/check/'+ID+'/bestellt',{liste:LI.name,undo,bearbeiter:n});load();
 }
 async function act(item,status){
   const n=myName();if(!n)return;const m=status==='aufgefuellt'?(+($('#m'+item).value)||0):0;
   await api('/api/check/'+ID+'/refill',{item_id:item,status,menge:m,bearbeiter:n});load();
 }
-function copy(liste){const c=D.check;const t=D.lines.filter(l=>l.liste===liste&&l.rest>0).map(l=>l.rest+' × '+l.name).join('\\n');
-  navigator.clipboard.writeText((liste==='Allgemein'?'Bestellung Materiallager':'Fehlmeldung Medikamente')+' – '+c.kennzeichen+' – '+c.datum+'\\n'+t).then(()=>toast('Kopiert'));}
+function copy(id){const LI=D.listen.find(x=>x.id===id),liste=LI.name;const c=D.check;const t=D.lines.filter(l=>l.liste===liste&&l.rest>0).map(l=>l.rest+' × '+l.name).join('\\n');
+  navigator.clipboard.writeText((LI.titel||liste)+' – '+c.kennzeichen+' – '+c.datum+'\\n'+t).then(()=>toast('Kopiert'));}
 load();
 </script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · <a href="/version">Version {{ ver.version }}</a> · Build {{ ver.build }} · <a href="/version">Changelog</a></footer></body></html>"""
+
+RESTE_PAGE = HEAD + """
+<div class="noprint bar"><button class="pri" onclick="window.print()">Drucken</button><a href="javascript:history.back()"><button>Zurück</button></a></div>
+<h1>{{ m.titel }}</h1>
+<p><b>Fahrzeug:</b> {{ m.rufname }} · {{ m.kennzeichen }} &nbsp; <b>Wache:</b> {{ m.wache }}<br>
+<b>Check:</b> {{ m.art_name }} vom {{ m.datum }}{% if m.offen %} (noch nicht abgeschlossen){% endif %}{% if m.entnahme %}<br><b>Entnahme aus:</b> {{ m.entnahme }}{% endif %}</p>
+{% if rows %}<table><tr><th>Material</th><th style="width:70px;text-align:center">Menge</th><th>Bestellnr.</th></tr>
+{% for r in rows %}<tr><td>{{ r.name }}</td><td style="text-align:center">{{ r.menge }}</td><td>{{ r.bestellnr }}</td></tr>{% endfor %}</table>
+{% else %}<p>Nichts zu bestellen.</p>{% endif %}
+<p style="margin-top:28px">{% if m.weitergegeben %}Weitergegeben/bestellt von {{ m.weitergegeben[0] }} am {{ m.weitergegeben[1] }}{% else %}Weitergegeben an: ______________________ &nbsp; am: ____________ &nbsp; Name: ______________________{% endif %}</p>
+<p class="muted">Erstellt am {{ m.erstellt }} von {{ m.von }} · Fahrzeugcheck {{ ver.version }}</p>
+</main></body></html>"""
 
 FEHLER_PAGE = HEAD + """
 <h1>Fehlerübersicht</h1>
@@ -294,20 +326,20 @@ BESTELLUNG_PAGE = HEAD + """
 <div id="app" class="muted">Lade …</div>
 {% raw %}<script>
 """ + COMMON_JS + """
-let L=[];
-async function load(){L=(await api('/api/bestellung')).lines;render();showWho();}
+let L=[],LS=[];
+async function load(){const r=await api('/api/bestellung');L=r.lines;LS=r.listen;render();showWho();}
 function render(){
   let h='';
-  for(const [liste,tit] of [['Allgemein','Bestellung Materiallager (allgemein und Hygiene)'],['Medikamente','Fehlmeldung Medikamente (Tresor-Team)']]){
-    const ls=L.filter(l=>l.liste===liste);
+  for(const LI of LS){
+    const liste=LI.name,tit=esc(LI.titel||LI.name),ls=L.filter(l=>l.liste===liste);
     h+=`<div class="card"><h2 style="margin-top:0">${tit}</h2>`;
-    h+=ls.length?'<table><tr><th>Artikel</th><th>Menge</th><th>Bestellnr.</th><th>Fahrzeuge</th></tr>'+ls.map(l=>`<tr><td>${esc(l.name)}</td><td><b>${l.menge}</b></td><td>${esc(l.bestellnr||'')}</td><td class="hint">${esc(l.fahrzeuge.join(', '))}</td></tr>`).join('')+`</table><p class="noprint"><button onclick="window.print()">Drucken</button> <button onclick="copy('${liste}')">Als Text kopieren</button> <button class="pri" onclick="ordered('${liste}')">Alle als bestellt markieren</button></p>`:'<div class="muted">Nichts offen.</div>';
+    h+=ls.length?'<table><tr><th>Artikel</th><th>Menge</th><th>Bestellnr.</th><th>Fahrzeuge</th></tr>'+ls.map(l=>`<tr><td>${esc(l.name)}</td><td><b>${l.menge}</b></td><td>${esc(l.bestellnr||'')}</td><td class="hint">${esc(l.fahrzeuge.join(', '))}</td></tr>`).join('')+`</table><p class="noprint"><button onclick="window.print()">Drucken</button> <button onclick="copy(${LI.id})">Als Text kopieren</button> <button class="pri" onclick="ordered(${LI.id})">Alle als bestellt markieren</button></p>`:'<div class="muted">Nichts offen.</div>';
     h+='</div>';
   }
   $('#app').innerHTML=h;
 }
-function copy(liste){navigator.clipboard.writeText(L.filter(l=>l.liste===liste).map(l=>l.menge+' × '+l.name).join('\\n')).then(()=>toast('Kopiert'));}
-async function ordered(liste){if(!confirm('Alle offenen Positionen dieser Liste als bestellt markieren?'))return;
+function copy(id){const liste=LS.find(x=>x.id===id).name;navigator.clipboard.writeText(L.filter(l=>l.liste===liste).map(l=>l.menge+' × '+l.name).join('\\n')).then(()=>toast('Kopiert'));}
+async function ordered(id){const liste=LS.find(x=>x.id===id).name;if(!confirm('Alle offenen Positionen dieser Liste als bestellt markieren?'))return;
   await api('/api/bestellung/bestellt',{keys:L.filter(l=>l.liste===liste).flatMap(l=>l.keys)});load();}
 load();
 </script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · <a href="/version">Version {{ ver.version }}</a> · Build {{ ver.build }} · <a href="/version">Changelog</a></footer></body></html>"""
