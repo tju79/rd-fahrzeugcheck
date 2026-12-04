@@ -167,6 +167,11 @@ def init_db():
             con.execute("INSERT OR IGNORE INTO wache(name) VALUES(?)", (w,))
         con.execute("INSERT OR IGNORE INTO setting(key,value) VALUES('verfall_vorlauf','1')")
         con.commit()
+    try:
+        con.execute("ALTER TABLE kennzeichen ADD COLUMN template_id INTEGER")
+        con.commit()
+    except sqlite3.OperationalError:
+        pass
     for tbl in ("fahrzeugtyp", "wache", "kategorie"):
         try:
             con.execute("ALTER TABLE %s ADD COLUMN sort INTEGER" % tbl)
@@ -287,6 +292,7 @@ def api_stamm():
                "FROM chk c LEFT JOIN wache w ON w.id=c.wache_id ORDER BY c.id DESC LIMIT 40")
     return jsonify(typen=typen_info()[0], typen_kurz=typen_info()[1], wachen=q("SELECT * FROM wache ORDER BY CASE WHEN sort IS NULL THEN 1 ELSE 0 END, sort, name"),
                    rufnamen=q("SELECT * FROM rufname WHERE aktiv=1 ORDER BY name"), kennzeichen=q("SELECT * FROM kennzeichen WHERE aktiv=1 ORDER BY ersatz, kz"), bauart=BAUART,
+                   baureihen=q("SELECT id, name, typen FROM template ORDER BY name"),
                    verfuegbar=[t for tpl in q("SELECT typen FROM template") for t in tpl["typen"].split(",")],
                    checks=checks)
 
@@ -295,16 +301,21 @@ def api_stamm():
 def api_check_new():
     d = request.get_json(force=True)
     typ = d.get("typ")
-    tpl = next((t for t in q("SELECT * FROM template") if typ in t["typen"].split(",")), None)
-    if not tpl:
-        return jsonify(error="Für diesen Fahrzeugtyp ist noch keine Soll-Liste hinterlegt."), 400
     rn = q1("SELECT * FROM rufname WHERE id=? AND aktiv=1", (d.get("rufname_id") or 0,))
-    kz = q1("SELECT * FROM kennzeichen WHERE id=? AND aktiv=1", (d.get("kennzeichen_id") or 0,))
-    if not rn or not kz or not d.get("wache_id"):
+    kzr = q1("SELECT * FROM kennzeichen WHERE id=? AND aktiv=1", (d.get("kennzeichen_id") or 0,))
+    if not rn or not kzr or not d.get("wache_id"):
         return jsonify(error="Rufname, Kennzeichen und Rettungswache sind Pflicht."), 400
-    if kz["bauart"] != BAUART.get(typ):
+    if kzr["bauart"] != BAUART.get(typ):
         return jsonify(error="Das Kennzeichen passt nicht zum Fahrzeugtyp."), 400
-    rufname, kz = rn["name"], kz["kz"]
+    tpls = [t for t in q("SELECT * FROM template ORDER BY name") if typ in t["typen"].split(",")]
+    tpl = next((t for t in tpls if t["id"] == kzr["template_id"]), None)
+    if not tpl and len(tpls) == 1:
+        tpl = tpls[0]
+    if not tpl:
+        if not tpls:
+            return jsonify(error="Für diesen Fahrzeugtyp ist noch keine Soll-Liste hinterlegt."), 400
+        return jsonify(error="Dem Kennzeichen %s ist noch keine Baureihe zugeordnet (Konfiguration › Fahrzeuge)." % kzr["kz"]), 400
+    rufname, kz = rn["name"], kzr["kz"]
     cid = ex("INSERT INTO chk(template_id,template_version,typ,rufname,kennzeichen,wache_id,datum,erstellt_von,created_at)"
              " VALUES(?,?,?,?,?,?,?,?,?)",
              (tpl["id"], tpl["version"], typ, rufname, kz, d["wache_id"], datetime.date.today().isoformat(),
@@ -601,17 +612,18 @@ def api_rn_del(rid):
 @app.post("/api/admin/kennzeichen")
 def api_kz_add():
     d = request.get_json(force=True)
-    return jsonify(id=ex("INSERT INTO kennzeichen(kz,bauart,ersatz) VALUES(?,?,?)",
-                         ((d.get("kz") or "").strip().upper(), d.get("bauart") or "ktw", 1 if d.get("ersatz") else 0)))
+    return jsonify(id=ex("INSERT INTO kennzeichen(kz,bauart,ersatz,template_id) VALUES(?,?,?,?)",
+                         ((d.get("kz") or "").strip().upper(), d.get("bauart") or "ktw", 1 if d.get("ersatz") else 0,
+                          d.get("template_id") or None)))
 
 
 @app.patch("/api/admin/kennzeichen/<int:kid>")
 def api_kz_patch(kid):
     d = request.get_json(force=True)
-    for k in ("kz", "bauart", "ersatz", "aktiv"):
+    for k in ("kz", "bauart", "ersatz", "aktiv", "template_id"):
         if k in d:
             v = d[k]
-            v = (v or "").strip().upper() if k == "kz" else (1 if v else 0) if k in ("aktiv", "ersatz") else v
+            v = (v or "").strip().upper() if k == "kz" else (1 if v else 0) if k in ("aktiv", "ersatz") else (v or None) if k == "template_id" else v
             ex("UPDATE kennzeichen SET %s=? WHERE id=?" % k, (v, kid))
     return jsonify(ok=True)
 
@@ -670,9 +682,104 @@ def api_setting():
     return jsonify(ok=True)
 
 
+@app.post("/api/admin/template")
+def api_tpl_add():
+    d = request.get_json(force=True)
+    name = (d.get("name") or "").strip()
+    typen = [t for t in (d.get("typen") or []) if t in TYP_DEFAULT]
+    if not name or not typen:
+        return jsonify(error="Bitte Name der Baureihe und mindestens einen Fahrzeugtyp angeben."), 400
+    if q1("SELECT 1 AS x FROM template WHERE lower(name)=lower(?)", (name,)):
+        return jsonify(error="Diese Baureihe gibt es bereits."), 409
+    src = q1("SELECT * FROM template WHERE id=?", (d.get("copy_from") or 0,))
+    tid = ex("INSERT INTO template(name,typen,version,freigabe_von,freigabe_datum,hinweis) VALUES(?,?,?,?,?,?)",
+             (name, ",".join(typen), "Entwurf %s" % datetime.date.today().isoformat(), "", "",
+              "Noch nicht freigegeben." + (" Kopie von %s." % src["name"] if src else "")))
+    if src:
+        cmap, todo = {}, q("SELECT * FROM container WHERE template_id=? ORDER BY sort, id", (src["id"],))
+        while todo:
+            rest = []
+            for c in todo:
+                if c["parent_id"] and c["parent_id"] not in cmap:
+                    rest.append(c)
+                    continue
+                cmap[c["id"]] = db().execute(
+                    "INSERT INTO container(template_id,parent_id,name,art,mobil,standort,sort) VALUES(?,?,?,?,?,?,?)",
+                    (tid, cmap.get(c["parent_id"]), c["name"], c["art"], c["mobil"], c["standort"], c["sort"])).lastrowid
+            if len(rest) == len(todo):
+                break
+            todo = rest
+        for i in q("SELECT * FROM item WHERE template_id=? AND aktiv=1 ORDER BY sort", (src["id"],)):
+            g = i["gueltig"] if i["gueltig"] in typen else "alle"
+            db().execute("INSERT INTO item(template_id,container_id,artikel_id,soll,soll_art,pruefart,verfall,gueltig,optional,hinweis,sort)"
+                         " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                         (tid, cmap[i["container_id"]], i["artikel_id"], i["soll"], i["soll_art"], i["pruefart"], i["verfall"],
+                          g, i["optional"], i["hinweis"], i["sort"]))
+        db().commit()
+    return jsonify(id=tid)
+
+
+@app.delete("/api/admin/template/<int:tid>")
+def api_tpl_del(tid):
+    if q1("SELECT 1 AS x FROM chk WHERE template_id=?", (tid,)):
+        return jsonify(error="Mit dieser Baureihe wurden bereits Checks erfasst. Sie kann nicht gelöscht werden."), 409
+    for t in ("item", "container"):
+        db().execute("DELETE FROM %s WHERE template_id=?" % t, (tid,))
+    db().execute("UPDATE kennzeichen SET template_id=NULL WHERE template_id=?", (tid,))
+    db().execute("DELETE FROM template WHERE id=?", (tid,))
+    db().commit()
+    return jsonify(ok=True)
+
+
+@app.post("/api/admin/container")
+def api_container_add():
+    d = request.get_json(force=True)
+    name = (d.get("name") or "").strip()
+    tid = d.get("template_id")
+    if not name or not q1("SELECT 1 AS x FROM template WHERE id=?", (tid,)):
+        return jsonify(error="Bitte einen Namen angeben."), 400
+    par = d.get("parent_id") or None
+    if par and not q1("SELECT 1 AS x FROM container WHERE id=? AND template_id=?", (par, tid)):
+        return jsonify(error="Ungültiges übergeordnetes Behältnis."), 400
+    srt = (q1("SELECT MAX(sort) AS m FROM container WHERE template_id=?", (tid,))["m"] or 0) + 1
+    return jsonify(id=ex("INSERT INTO container(template_id,parent_id,name,art,mobil,standort,sort) VALUES(?,?,?,?,0,'',?)",
+                         (tid, par, name, d.get("art") or ("Fach" if par else "Schrank"), srt)))
+
+
+@app.delete("/api/admin/container/<int:cid>")
+def api_container_del(cid):
+    if q1("SELECT 1 AS x FROM container WHERE parent_id=?", (cid,)):
+        return jsonify(error="Das Behältnis enthält weitere Behältnisse. Bitte zuerst diese löschen."), 409
+    if q1("SELECT 1 AS x FROM item WHERE container_id=?", (cid,)):
+        return jsonify(error="Das Behältnis enthält Positionen (auch frühere aus erfassten Checks) und kann nicht gelöscht werden. Entfernen Sie zuerst die Artikel."), 409
+    ex("DELETE FROM container WHERE id=?", (cid,))
+    return jsonify(ok=True)
+
+
+@app.post("/api/admin/container/<int:cid>/move")
+def api_container_move(cid):
+    c = q1("SELECT * FROM container WHERE id=?", (cid,))
+    if not c:
+        abort(404)
+    sib = q("SELECT id, sort FROM container WHERE template_id=? AND parent_id IS ? ORDER BY sort, id", (c["template_id"], c["parent_id"]))
+    ids = [s["id"] for s in sib]
+    i, j = ids.index(cid), ids.index(cid) + (1 if (request.get_json(force=True).get("dir") or 0) > 0 else -1)
+    if 0 <= j < len(ids):
+        a_, b_ = sib[i], sib[j]
+        db().execute("UPDATE container SET sort=? WHERE id=?", (b_["sort"], a_["id"]))
+        db().execute("UPDATE container SET sort=? WHERE id=?", (a_["sort"], b_["id"]))
+        db().commit()
+    return jsonify(ok=True)
+
+
 @app.patch("/api/admin/template/<int:tid>")
 def api_tpl(tid):
     d = request.get_json(force=True)
+    if "typen" in d:
+        ty = [t for t in d["typen"] if t in TYP_DEFAULT]
+        if not ty:
+            return jsonify(error="Mindestens ein Fahrzeugtyp muss gewählt sein."), 400
+        ex("UPDATE template SET typen=? WHERE id=?", (",".join(ty), tid))
     for k in ("name", "version", "freigabe_von", "freigabe_datum", "hinweis"):
         if k in d:
             ex("UPDATE template SET %s=? WHERE id=?" % k, (d[k], tid))

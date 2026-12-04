@@ -92,7 +92,7 @@ function fillFz(){
   const t=$('#typ').value,b=S0.bauart[t],rl=S0.rufnamen.filter(r=>r.typ===t);
   $('#rn').innerHTML=(rl.length?'<option value="">– Rufname wählen –</option>':'<option value="">Kein Rufname hinterlegt – bitte in der Konfiguration anlegen</option>')+rl.map(r=>`<option value="${r.id}">${esc(r.name)}</option>`).join('');
   const kl=S0.kennzeichen.filter(k=>k.bauart===b);
-  $('#kz').innerHTML='<option value="">– Kennzeichen wählen –</option>'+kl.map(k=>`<option value="${k.id}">${esc(k.kz)}${k.ersatz?' (Ersatzfahrzeug)':''}</option>`).join('');
+  $('#kz').innerHTML='<option value="">– Kennzeichen wählen –</option>'+kl.map(k=>{const br=S0.baureihen.find(x=>x.id===k.template_id);const multi=S0.baureihen.filter(x=>x.typen.split(',').includes(t)).length>1;return `<option value="${k.id}">${esc(k.kz)}${k.ersatz?' (Ersatzfahrzeug)':''}${br&&multi?' · '+esc(br.name):''}${!br&&multi?' · keine Baureihe':''}</option>`;}).join('');
   pickRn();
 }
 function pickRn(){
@@ -161,7 +161,7 @@ function row(it){
 function render(){
   if(!S)return;const c=S.check,closed=c.status!=='offen';
   const total=S.items.length,done=S.items.filter(i=>S.results[i.id]).length;
-  let h=`<h1>${esc(c.rufname)} · ${esc(c.kennzeichen)}</h1><div class="muted">${esc(S.typen[c.typ])} · ${esc(c.wache)} · ${esc(c.datum)} · Soll-Liste: ${esc(c.template_version)}</div>`;
+  let h=`<h1>${esc(c.rufname)} · ${esc(c.kennzeichen)}</h1><div class="muted">${esc(S.typen[c.typ])} · ${esc(c.wache)} · ${esc(c.datum)} · ${S.template?esc(S.template.name)+' · ':''}Soll-Liste: ${esc(c.template_version)}</div>`;
   if(closed)h+=`<div class="bar"><span class="badge b-ok">Check abgeschlossen</span><a href="/check/${ID}/nachfuellen"><button class="pri">Zur Nachfüllliste</button></a><button onclick="reopen()">Wieder öffnen</button></div>`;
   h+=`<div class="bar"><b>${done} / ${total}</b> Positionen erfasst<span class="muted">· Verfallsgrenze: ${esc(S.grenze)} (bis dahin ablaufende Artikel werden als „abgelaufen“ erfasst)</span></div><div class="tabs">`;
   h+=S.tops.map(t=>{const a=answered(t.id),n=topItems(t.id).length,cl=claimOf(t.id);

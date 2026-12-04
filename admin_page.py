@@ -56,11 +56,12 @@ const PRUEF=['Menge','Vorhanden','Funktion','Datum','Messwert','Gerätecheck'];
 let KATS=[];
 let A=null,tab=(location.hash||'').slice(1)||'artikel',q='',fGilt='',fKat='',fVerf=false,fMehr=false,selA=null,selC=null;
 const NAV=[
- ['Checkliste',[['artikel','Artikel'],['behaelter','Behältnisse'],['kat','Kategorien'],['liste','Soll-Liste & Version']]],
+ ['Checkliste',[['artikel','Artikel'],['behaelter','Behältnisse'],['kat','Kategorien'],['liste','Baureihen & Soll-Listen']]],
  ['Fahrzeuge',[['regel','Regelfahrzeuge'],['ersatz','Ersatzfahrzeuge'],['typen','Fahrzeugtypen'],['wachen','Rettungswachen']]],
  ['System',[['sys','Einstellungen']].concat(ME.rolle==='admin'?[['benutzer','Benutzer']]:[])]];
 const VIEWS={artikel:()=>vArtikel(),behaelter:()=>vBehaelter(),kat:()=>vKat(),liste:()=>vListe(),regel:()=>{fzMode='regel';return vFz();},ersatz:()=>{fzMode='ersatz';return vFz();},typen:()=>vTypen(),wachen:()=>vWachen(),sys:()=>vSys(),benutzer:()=>vUsers()};
-const cnt=k=>!A?'':({artikel:Object.keys(A.arts||{}).length,kat:A.kategorien.length,regel:A.rufnamen.length,ersatz:A.kennzeichen.filter(x=>x.ersatz).length,typen:Object.keys(A.typen).length,wachen:A.wachen.length,benutzer:A.users?A.users.benutzer.length:''})[k]||'';
+const cnt=k=>!A?'':({artikel:Object.keys(A.arts||{}).length,kat:A.kategorien.length,liste:A.templates.length,regel:A.rufnamen.length,ersatz:A.kennzeichen.filter(x=>x.ersatz).length,typen:Object.keys(A.typen).length,wachen:A.wachen.length,benutzer:A.users?A.users.benutzer.length:''})[k]||'';
+window.addEventListener('hashchange',()=>{const k=location.hash.slice(1);if(k&&k!==tab&&A){tab=k;render();}});
 function go(k){tab=k;try{history.replaceState(null,'','#'+k);}catch(e){}render();window.scrollTo(0,0);}
 
 async function load(){A=await api('/api/admin');if(ME.rolle==='admin')A.users=await api('/api/admin/benutzer');derive();render();showWho();}
@@ -70,16 +71,17 @@ function derive(){
   A.cmap={};A.tpl={};A.types=[];
   for(const t of A.templates){A.tpl[t.template.id]=t.template;for(const ty of t.template.typen.split(','))if(!A.types.includes(ty))A.types.push(ty);
     for(const c of t.containers)A.cmap[c.id]=c;}
+  A.multi=A.templates.length>1;A.tname={};A.templates.forEach(t=>A.tname[t.template.id]=t.template.name);
   A.arts={};
   for(const t of A.templates)for(const i of t.items){
     const a=A.arts[i.artikel_id]||(A.arts[i.artikel_id]={id:i.artikel_id,name:i.name,kategorie:i.kategorie,bestellnr:i.bestellnr,lieferant:i.lieferant,items:[],types:new Set(),soll:0,verf:false});
     a.items.push(i);a.soll+=i.soll||0;if(i.verfall)a.verf=true;
     for(const ty of typesOf(i))a.types.add(ty);
   }
-  for(const a of Object.values(A.arts)){a.alle=A.types.every(t=>a.types.has(t));}
+  for(const a of Object.values(A.arts)){a.tpls=new Set(a.items.map(i=>i.template_id));a.alle=A.types.every(t=>a.types.has(t))&&A.templates.every(t=>a.tpls.has(t.template.id));}
 }
 function typesOf(i){const t=A.tpl[i.template_id];return i.gueltig==='alle'?t.typen.split(','):[i.gueltig];}
-const gl=a=>a.alle?'Alle Fahrzeuge':'nur '+[...a.types].map(t=>TL[t]||t).join(' + ');
+const gl=a=>a.alle?'Alle Fahrzeuge':(A.multi&&a.tpls.size<A.templates.length?'in '+a.tpls.size+' von '+A.templates.length+' Baureihen':'nur '+[...a.types].map(t=>TL[t]||t).join(' + '));
 function render(){
   if(!VIEWS[tab])tab='artikel';
   $('#tabs').innerHTML=NAV.map(([g,items])=>`<div class="grp">${g}</div>`+items.map(([k,v])=>`<a class="${tab===k?'act':''}" onclick="go('${k}')">${v}<span class="n">${cnt(k)}</span></a>`).join('')).join('');
@@ -123,13 +125,13 @@ function aDetail(a){
    <div><label>Bestellnummer / PZN</label><input value="${esc(a.bestellnr)}" onchange="aPatch(${a.id},{bestellnr:this.value})"></div>
    <div><label>Lieferant</label><input value="${esc(a.lieferant)}" onchange="aPatch(${a.id},{lieferant:this.value})"></div></div>
    <h3>Orte im Fahrzeug (${a.items.length})</h3>`;
-  h+=a.items.map(i=>`<div class="place"><div class="g"><div class="f2"><label>Behältnis</label>${contSel(i)}</div>
+  h+=a.items.map(i=>`<div class="place"><div class="g"><div class="f2"><label>Behältnis${A.multi?' · Baureihe: '+esc(A.tname[i.template_id]):''}</label>${contSel(i)}</div>
     <div><label>Soll</label><input type="number" min="0" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></div>
     <div><label>Gilt für</label>${giltSel(i)}</div>
     <div><label>Prüfart</label><select onchange="iPatch(${i.id},{pruefart:this.value})">${PRUEF.map(p=>`<option ${p===i.pruefart?'selected':''}>${p}</option>`).join('')}</select></div>
     <div class="ck"><label><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})">Verfall</label><label><input type="checkbox" ${i.optional?'checked':''} onchange="iPatch(${i.id},{optional:this.checked?1:0})">Optional</label><button class="small" title="Nur diesen Ort entfernen" onclick="iDel(${i.id})">✕ entfernen</button></div></div>
     ${i.hinweis?`<div class="hint" style="margin-top:6px">Hinweis: ${esc(i.hinweis)}</div>`:''}</div>`).join('');
-  h+=`<div class="bar"><b>Weiterer Ort:</b><select id="addc" style="max-width:260px">${Object.values(A.cmap).map(c=>`<option value="${c.id}">${esc(c.pfad)}</option>`).join('')}</select><input id="adds" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addPlace(${a.id})">Hinzufügen</button></div>
+  h+=`<div class="bar"><b>Weiterer Ort:</b><select id="addc" style="max-width:320px">${A.templates.map(t=>`<optgroup label="${esc(t.template.name)}">${t.containers.map(c=>`<option value="${c.id}">${esc(c.pfad)}</option>`).join('')}</optgroup>`).join('')}</select><input id="adds" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addPlace(${a.id})">Hinzufügen</button></div>
    <div class="bar"><span>Doppelt vorhanden?</span><select id="mrg" style="max-width:260px"><option value="">Zusammenführen mit …</option>${Object.values(A.arts).filter(x=>x.id!==a.id).sort((x,y)=>x.name.localeCompare(y.name,'de')).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><button onclick="merge(${a.id})">Zusammenführen</button><button class="bad" onclick="aDel(${a.id})">Überall entfernen</button></div>`;
   return h;
 }
@@ -138,21 +140,34 @@ function giltSel(i){const t=A.tpl[i.template_id],ty=t.typen.split(',');
   return `<select onchange="iPatch(${i.id},{gueltig:this.value})"><option value="alle" ${i.gueltig==='alle'?'selected':''}>${ty.length>1?'alle ('+ty.map(x=>TL[x]||x).join('+')+')':'alle'}</option>${ty.length>1?ty.map(x=>`<option value="${x}" ${i.gueltig===x?'selected':''}>nur ${TL[x]||x}</option>`).join(''):''}</select>`;}
 
 /* ---------------- Behältnisse ---------------- */
+let selT=null;
 function vBehaelter(){
-  const all=Object.values(A.cmap).sort((a,b)=>a.sort-b.sort);
-  const cnt=id=>{const kids=new Set([id]);let ch=true;while(ch){ch=false;for(const c of all)if(c.parent_id&&kids.has(c.parent_id)&&!kids.has(c.id)){kids.add(c.id);ch=true;}}
-    return A.templates.reduce((n,t)=>n+t.items.filter(i=>kids.has(i.container_id)).length,0);};
-  const depth=c=>{let d=0;while(c.parent_id){c=A.cmap[c.parent_id];d++;}return d;};
-  let h=`<div class="split"><div class="pane"><div class="muted">${all.length} Behältnisse. Anklicken zeigt den Inhalt.</div><div class="list tree">`
-   +all.map(c=>`<div class="li ${selC===c.id?'sel':''}" style="--d:${depth(c)}" onclick="selC=${c.id};render()"><span class="n">${esc(c.name)}</span>${c.mobil?'<span class="badge b-part">mobil</span>':''}<span class="m">${cnt(c.id)} Pos.</span></div>`).join('')
+  if(!A.templates.length)return '<div class="card empty">Noch keine Baureihe angelegt. Bitte zuerst unter „Baureihen & Soll-Listen“ eine Baureihe anlegen.</div>';
+  if(!A.tpl[selT])selT=A.templates[0].template.id;
+  const T=A.templates.find(t=>t.template.id===selT),conts=T.containers,byId={};conts.forEach(c=>byId[c.id]=c);
+  if(selC&&!byId[selC])selC=null;
+  const kids=p=>conts.filter(c=>(c.parent_id||null)===(p||null)).sort((a,b)=>a.sort-b.sort||a.id-b.id);
+  const sub=id=>{const s=new Set([id]);let ch=true;while(ch){ch=false;for(const c of conts)if(c.parent_id&&s.has(c.parent_id)&&!s.has(c.id)){s.add(c.id);ch=true;}}return s;};
+  const cnt=id=>{const k=sub(id);return T.items.filter(i=>k.has(i.container_id)).length;};
+  const rows=[];const walk=(p,d)=>kids(p).forEach(c=>{rows.push([c,d]);walk(c.id,d+1);});walk(null,0);
+  let h=`<div class="split"><div class="pane">`
+   +(A.multi?`<label style="margin-top:0">Baureihe</label><select onchange="selT=+this.value;selC=null;render()">${A.templates.map(t=>`<option value="${t.template.id}" ${t.template.id===selT?'selected':''}>${esc(t.template.name)}</option>`).join('')}</select>`:`<div class="muted">Baureihe: <b>${esc(T.template.name)}</b></div>`)
+   +`<div class="muted" style="margin-top:6px">${conts.length} Behältnisse. Anklicken zeigt den Inhalt.</div>
+   <div class="bar"><input id="nc_top" placeholder="Neues Behältnis (oberste Ebene), z. B. Schrank links" style="flex:1;min-width:160px"><button onclick="addCont(null)">+ Anlegen</button></div>
+   <div class="list tree">`
+   +(rows.map(([c,d])=>`<div class="li ${selC===c.id?'sel':''}" style="--d:${d}" onclick="selC=${c.id};render()"><span class="n">${esc(c.name)}</span>${c.mobil?'<span class="badge b-part">mobil</span>':''}<span class="m">${cnt(c.id)} Pos.</span></div>`).join('')||'<div class="empty">Noch keine Behältnisse. Oben das erste anlegen.</div>')
    +'</div></div><div class="pane sticky">';
-  const c=A.cmap[selC];
+  const c=byId[selC];
   if(!c)h+='<div class="empty">Behältnis links anklicken.</div>';
   else{
-    const items=A.templates.flatMap(t=>t.items).filter(i=>i.container_id===c.id);
-    h+=`<h2 style="margin-top:0">${esc(c.pfad)}</h2><div class="grid"><div><label>Art</label><select onchange="cPatch(${c.id},{art:this.value})">${ARTEN.map(a=>`<option ${a===c.art?'selected':''}>${a}</option>`).join('')}</select></div>
+    const items=T.items.filter(i=>i.container_id===c.id),sibs=kids(c.parent_id||null),ix=sibs.findIndex(x=>x.id===c.id);
+    h+=`<h2 style="margin-top:0">${esc(c.pfad)}</h2>
+     <div class="grid"><div style="grid-column:1/-1"><label>Name</label><input value="${esc(c.name)}" onchange="cPatch(${c.id},{name:this.value})"></div>
+     <div><label>Art</label><select onchange="cPatch(${c.id},{art:this.value})">${ARTEN.map(a=>`<option ${a===c.art?'selected':''}>${a}</option>`).join('')}</select></div>
      <div><label>Mobil (Tasche/Rucksack/Mappe)</label><select onchange="cPatch(${c.id},{mobil:+this.value})"><option value="0" ${c.mobil?'':'selected'}>nein</option><option value="1" ${c.mobil?'selected':''}>ja</option></select></div>
      <div style="grid-column:1/-1"><label>Standort im Fahrzeug ${c.mobil?'(wird im Check angezeigt)':''}</label><input value="${esc(c.standort)}" placeholder="z. B. Deckenfach" onchange="cPatch(${c.id},{standort:this.value})"></div></div>
+     <div class="bar"><button class="small" ${ix<=0?'disabled':''} onclick="moveCont(${c.id},-1)">▲ nach oben</button><button class="small" ${ix>=sibs.length-1?'disabled':''} onclick="moveCont(${c.id},1)">▼ nach unten</button>
+      <input id="nc_sub" placeholder="Unterfach anlegen, z. B. Fach 1" style="flex:1;min-width:140px"><button onclick="addCont(${c.id})">+ Unterfach</button><button class="small" onclick="delCont(${c.id})">✕ Behältnis löschen</button></div>
      <h3>Direkt enthaltene Artikel (${items.length})</h3>`;
     h+=items.length?'<div style="overflow:auto;max-height:46vh"><table class="ptab"><tr><th>Artikel</th><th>Soll</th><th>Gilt für</th><th>Verfall</th></tr>'+items.map(i=>{const a=A.arts[i.artikel_id];
       return `<tr><td><a href="#" onclick="selA=${i.artikel_id};go('artikel');return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}</td><td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td><td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td></tr>`;}).join('')+'</table></div>':'<div class="muted">Dieses Behältnis enthält selbst keine Artikel (nur Unterfächer).</div>';
@@ -160,17 +175,41 @@ function vBehaelter(){
   }
   return h+'</div></div>';
 }
+function addCont(parent){const el=$(parent?'#nc_sub':'#nc_top'),n=el.value.trim();if(!n)return alert('Bitte einen Namen angeben.');
+  api('/api/admin/container',{template_id:selT,parent_id:parent,name:n}).then(async r=>{selC=r.id;toast('Gespeichert');await reload();}).catch(e=>alert(e.message));}
+const moveCont=(id,d)=>wrap(api('/api/admin/container/'+id+'/move',{dir:d}));
+function delCont(id){if(confirm('Behältnis wirklich löschen?'))api('/api/admin/container/'+id,undefined,'DELETE').then(async()=>{selC=null;toast('Gelöscht');await reload();}).catch(e=>alert(e.message));}
 
 /* ---------------- Liste / Allgemein ---------------- */
 function vListe(){
-  return A.templates.map(t=>{const tp=t.template;return `<div class="card"><h2 style="margin-top:0">${esc(tp.name)} <span class="muted">(${tp.typen.split(',').map(x=>TL[x]||x).join(' + ')})</span></h2><div class="grid">
-   <div><label>Name</label><input value="${esc(tp.name)}" onchange="tpl(${tp.id},'name',this.value)"></div>
+  const tyBoxes=(sel,idp)=>Object.keys(A.typen).map(k=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:0 12px 0 0;color:var(--ink);font-size:15px"><input type="checkbox" style="width:20px;min-height:0" data-k="${k}" ${sel.includes(k)?'checked':''} ${idp?`onchange="tplTypen(${idp})"`:''}>${esc(A.typen_kurz[k])}</label>`).join('');
+  const used=id=>A.kennzeichen.filter(k=>k.template_id===id).length;
+  const cards=A.templates.map(t=>{const tp=t.template,ty=tp.typen.split(',');return `<div class="card" id="tp${tp.id}"><h2 style="margin-top:0">${esc(tp.name)} <span class="muted">(${ty.map(x=>TL[x]||x).join(' + ')})</span></h2><div class="grid">
+   <div><label>Baureihe / Ausbauer</label><input value="${esc(tp.name)}" onchange="tpl(${tp.id},'name',this.value)"></div>
    <div><label>Version</label><input value="${esc(tp.version)}" onchange="tpl(${tp.id},'version',this.value)"></div>
    <div><label>Freigegeben von</label><input value="${esc(tp.freigabe_von)}" onchange="tpl(${tp.id},'freigabe_von',this.value)"></div>
    <div><label>Freigabedatum</label><input type="date" value="${esc(tp.freigabe_datum)}" onchange="tpl(${tp.id},'freigabe_datum',this.value)"></div></div>
-   <p class="muted">${esc(tp.hinweis)} Neue Checks speichern die Version, mit der sie gestartet wurden. ${t.items.length} Positionen, ${t.containers.length} Behältnisse.</p></div>`;}).join('');
+   <div class="bar" id="ty${tp.id}"><b>Gilt für:</b>${tyBoxes(ty,tp.id)}</div>
+   <p class="muted">${esc(tp.hinweis)} Neue Checks speichern die Version, mit der sie gestartet wurden. ${t.items.length} Positionen, ${t.containers.length} Behältnisse, ${used(tp.id)} Kennzeichen zugeordnet.</p>
+   <div class="bar"><button class="small" onclick="selT=${tp.id};go('behaelter')">Behältnisse &amp; Artikel bearbeiten</button><button class="small" onclick="tplDel(${tp.id})">✕ Baureihe löschen</button></div></div>`;}).join('')||'<div class="card empty">Noch keine Baureihe angelegt.</div>';
+  const mask=`<div class="card"><h2 style="margin-top:0">Neue Baureihe anlegen</h2>
+   <p class="muted">Jede Baureihe (z. B. RTW Mercedes Sprinter, Ausbauer X) hat ihre eigene Soll-Liste mit eigener Aufteilung des Fahrzeugraums. Danach ordnen Sie unter Fahrzeuge die Kennzeichen der Baureihe zu.</p>
+   <div class="place"><div class="g"><div class="f2"><label>Name der Baureihe</label><input id="nt_n" placeholder="z. B. RTW Mercedes Sprinter (Ausbauer X)"></div>
+   <div class="f2"><label>Fahrzeugtypen</label><div class="bar" id="nt_ty" style="margin:0">${tyBoxes([],0)}</div></div>
+   <div class="f2"><label>Ausgangspunkt</label><select id="nt_c"><option value="">Leere Liste (von Grund auf)</option>${A.templates.map(t=>`<option value="${t.template.id}">Kopie von: ${esc(t.template.name)}</option>`).join('')}</select></div>
+   <div class="ck"><button class="pri" onclick="tplAdd()">Baureihe anlegen</button></div></div></div></div>`;
+  return mask+cards;
 }
+function tplAdd(){const ty=[...document.querySelectorAll('#nt_ty input:checked')].map(x=>x.dataset.k);
+  api('/api/admin/template',{name:$('#nt_n').value,typen:ty,copy_from:$('#nt_c').value||null}).then(async r=>{toast('Baureihe angelegt');selT=r.id;await reload();}).catch(e=>alert(e.message));}
+function tplTypen(id){const ty=[...document.querySelectorAll('#ty'+id+' input:checked')].map(x=>x.dataset.k);wrap(api('/api/admin/template/'+id,{typen:ty},'PATCH'));}
+function tplDel(id){if(confirm('Baureihe samt Soll-Liste, Behältnissen und Positionen löschen?'))wrap(api('/api/admin/template/'+id,undefined,'DELETE'));}
 let fzMode='regel';
+const BT={ktw:['ktw','nktw'],rtw:['rtw'],nef:['nef']};
+const tplFor=types=>A.templates.filter(t=>t.template.typen.split(',').some(x=>types.includes(x)));
+const tplOpts=(types,sel,ph)=>{const l=tplFor(types);return (l.length===1&&!sel?'':`<option value="">${ph||'– Baureihe wählen –'}</option>`)+l.map(t=>`<option value="${t.template.id}" ${(t.template.id===sel||(!sel&&l.length===1))?'selected':''}>${esc(t.template.name)}</option>`).join('');};
+function nfTpl(){const el=$('#nf_t');if(!el)return;const types=fzMode==='regel'?[$('#nf_typ').value]:BT[$('#nf_b').value];el.innerHTML=tplOpts(types,null);}
+
 const BA={ktw:'ktw',nktw:'ktw',rtw:'rtw',nef:'nef'};
 function vFz(){
   const ty=Object.keys(A.typen),w=A.wachen,bn=Object.entries(A.bauart_name);
@@ -181,23 +220,27 @@ function vFz(){
   const mask=`<div class="card"><h2 style="margin-top:0">${fzMode==='regel'?'Neues Regelfahrzeug anlegen':'Neues Ersatzfahrzeug anlegen'}</h2>
    <p class="muted">${fzMode==='regel'?'Regelfahrzeug: fester Rufname mit Kennzeichen und Rettungswache.':'Ersatzfahrzeug: nur Kennzeichen je Bauart. Es steht beim Check als Alternative zum Regel-Kennzeichen zur Auswahl.'}</p>
    <div class="place"><div class="g">
-   ${fzMode==='regel'?`<div><label>Fahrzeugtyp</label><select id="nf_typ">${tOpt('ktw')}</select></div>
+   ${fzMode==='regel'?`<div><label>Fahrzeugtyp</label><select id="nf_typ" onchange="nfTpl()">${tOpt('ktw')}</select></div>
     <div><label>Rufname</label><input id="nf_rn" placeholder="z. B. 5-83-1" autocomplete="off"></div>
     <div><label>Kennzeichen</label><input id="nf_kz" placeholder="z. B. HG-RK 3002" autocomplete="off"></div>
-    <div><label>Rettungswache</label><select id="nf_w">${wOpt(null)}</select></div>`
-   :`<div><label>Bauart</label><select id="nf_b">${bn.map(([b,n])=>`<option value="${b}">${esc(n)}</option>`).join('')}</select></div>
-    <div class="f2"><label>Kennzeichen</label><input id="nf_kz" placeholder="z. B. HG-RK 999" autocomplete="off"></div>`}
+    <div><label>Rettungswache</label><select id="nf_w">${wOpt(null)}</select></div>
+    <div class="f2"><label>Baureihe (Ausbauer)</label><select id="nf_t">${tplOpts(['ktw'],null)}</select></div>`
+   :`<div><label>Bauart</label><select id="nf_b" onchange="nfTpl()">${bn.map(([b,n])=>`<option value="${b}">${esc(n)}</option>`).join('')}</select></div>
+    <div class="f2"><label>Kennzeichen</label><input id="nf_kz" placeholder="z. B. HG-RK 999" autocomplete="off"></div>
+    <div class="f2"><label>Baureihe (Ausbauer)</label><select id="nf_t">${tplOpts(BT[bn[0][0]],null)}</select></div>`}
    <div class="ck"><button class="pri" onclick="nfSave()">Fahrzeug speichern</button></div></div></div></div>`;
   const regel=A.rufnamen.map(r=>{const k=kzById[r.regel_kz_id];return `<div class="place"><div class="g">
    <div><label>Rufname</label><input value="${esc(r.name)}" onchange="rnP(${r.id},{name:this.value})"></div>
    <div><label>Typ</label><select onchange="rnTyp(${r.id},this.value)">${tOpt(r.typ)}</select></div>
    <div><label>Kennzeichen</label><input value="${esc(k?k.kz:'')}" onchange="rnKz(${r.id},this.value)"></div>
    <div><label>Rettungswache</label><select onchange="rnP(${r.id},{wache_id:this.value})">${wOpt(r.wache_id)}</select></div>
+   <div class="f2"><label>Baureihe (Ausbauer)</label><select onchange="rnBr(${r.id},this.value)" ${k?'':'disabled'}>${tplOpts([r.typ],k?k.template_id:null)}</select></div>
    <div class="ck"><label><input type="checkbox" ${r.aktiv?'checked':''} onchange="rnP(${r.id},{aktiv:this.checked})">Aktiv</label><button class="small" onclick="rnDel(${r.id})">✕</button></div></div>
    ${r.n_checks?`<div class="hint" style="margin-top:6px">${r.n_checks} Check(s) vorhanden – bleiben unverändert.</div>`:''}</div>`;}).join('')||'<div class="empty">Noch keine Regelfahrzeuge.</div>';
   const krow=k=>`<div class="place"><div class="g">
    <div class="f2"><label>Kennzeichen</label><input value="${esc(k.kz)}" onchange="kzP(${k.id},{kz:this.value})"></div>
-   <div><label>Bauart</label><select onchange="kzP(${k.id},{bauart:this.value})">${bn.map(([b,n])=>`<option value="${b}" ${b===k.bauart?'selected':''}>${esc(n)}</option>`).join('')}</select></div>
+   <div><label>Bauart</label><select onchange="kzP(${k.id},{bauart:this.value,template_id:''})">${bn.map(([b,n])=>`<option value="${b}" ${b===k.bauart?'selected':''}>${esc(n)}</option>`).join('')}</select></div>
+   <div class="f2"><label>Baureihe (Ausbauer)</label><select onchange="kzP(${k.id},{template_id:this.value})">${tplOpts(BT[k.bauart]||[],k.template_id)}</select></div>
    <div class="ck"><label><input type="checkbox" ${k.aktiv?'checked':''} onchange="kzP(${k.id},{aktiv:this.checked})">Aktiv</label><button class="small" onclick="kzDel(${k.id})">✕</button></div></div>
    ${k.n_checks?`<div class="hint" style="margin-top:6px">${k.n_checks} Check(s) vorhanden – bleiben unverändert.</div>`:''}</div>`;
   const ersatz=bn.map(([b,n])=>{const l=A.kennzeichen.filter(k=>k.bauart===b&&k.ersatz);return l.length?`<h3>${esc(n)}</h3>${l.map(krow).join('')}`:'';}).join('')||'<div class="empty">Noch keine Ersatzfahrzeuge.</div>';
@@ -213,23 +256,27 @@ async function nfSave(){
     if(fzMode==='ersatz'){
       const b=$('#nf_b').value;
       if(A.kennzeichen.some(k=>k.kz===kz))return alert('Dieses Kennzeichen existiert bereits.');
-      await api('/api/admin/kennzeichen',{kz,bauart:b,ersatz:1});
+      const tt=$('#nf_t').value;if(!tt&&tplFor(BT[b]).length>1)return alert('Bitte die Baureihe wählen.');
+      await api('/api/admin/kennzeichen',{kz,bauart:b,ersatz:1,template_id:tt||null});
     }else{
       const typ=$('#nf_typ').value,rn=$('#nf_rn').value.trim(),w=$('#nf_w').value,b=BA[typ];
       if(!rn||!w)return alert('Bitte Rufname, Kennzeichen und Rettungswache angeben.');
       if(A.rufnamen.some(r=>r.name.toLowerCase()===rn.toLowerCase()))return alert('Dieser Rufname existiert bereits.');
       let k=A.kennzeichen.find(k=>k.kz===kz);
       if(k&&k.bauart!==b)return alert('Das Kennzeichen ist bereits einer anderen Bauart zugeordnet.');
-      const kid=k?k.id:(await api('/api/admin/kennzeichen',{kz,bauart:b,ersatz:0})).id;
+      const tt=$('#nf_t').value;if(!tt&&tplFor([typ]).length>1)return alert('Bitte die Baureihe wählen.');
+      const kid=k?k.id:(await api('/api/admin/kennzeichen',{kz,bauart:b,ersatz:0,template_id:tt||null})).id;
+      if(k&&tt)await api('/api/admin/kennzeichen/'+k.id,{template_id:tt},'PATCH');
       const r=await api('/api/admin/rufname',{name:rn,typ,wache_id:w});
       await api('/api/admin/rufname/'+r.id,{regel_kz_id:kid},'PATCH');
     }
     toast('Fahrzeug gespeichert');await reload();
   }catch(e){alert(e.message);await reload();}
 }
+const rnBr=(id,t)=>{const r=A.rufnamen.find(r=>r.id===id);if(r&&r.regel_kz_id)wrap(api('/api/admin/kennzeichen/'+r.regel_kz_id,{template_id:t},'PATCH'));};
 async function rnTyp(id,typ){
   try{const r=A.rufnamen.find(r=>r.id===id);await api('/api/admin/rufname/'+id,{typ},'PATCH');
-    if(r.regel_kz_id)await api('/api/admin/kennzeichen/'+r.regel_kz_id,{bauart:BA[typ]},'PATCH');ok();}catch(e){alert(e.message);}await reload();}
+    if(r.regel_kz_id)await api('/api/admin/kennzeichen/'+r.regel_kz_id,{bauart:BA[typ],template_id:''},'PATCH');ok();}catch(e){alert(e.message);}await reload();}
 async function rnKz(id,v){
   v=v.trim().toUpperCase();const r=A.rufnamen.find(r=>r.id===id);
   try{if(!v)return await reload();
