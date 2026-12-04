@@ -2,6 +2,9 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.13.1 – 2026-12-04
+- Konfigurationsmenü neu geordnet: Fahrzeuge (Typen, Baureihen & Soll-Listen, Regel-/Ersatzfahrzeuge), Soll-Liste (Fahrzeugprüfung, Behältnisse, Artikel), Nachfüllen & Bestellung (Kategorien, Nachfülllisten), Organisation (Rettungswachen), System
+
 ## 0.13.0 – 2026-12-04
 - Nachfüllen schon im laufenden Check: In der Check-Seite steht „Nachfüllliste (n offen)“, und bei jedem Bereich mit Mängeln „Jetzt nachfüllen“. Die Nachfüllseite lässt sich nach Bereich filtern, sodass der Mitarbeiter nach einem fertigen Behältnis (z. B. Notfallrucksack) sofort auffüllen oder „nicht verfügbar“ melden kann
 - Neuer Haken „Resteliste weitergegeben / bestellt“ je Nachfüllliste und Fahrzeug für alle Mitarbeiter (mit Name und Zeit, zurücknehmbar). Die Sammelseite „Bestellung“ der Leitung blendet weitergegebene Positionen aus. Ändert sich eine Position danach, ist sie wieder offen

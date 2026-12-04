@@ -59,10 +59,12 @@ let TL={};
 const ARTEN=['Fahrzeugprüfung','Bereich','Schrank','Fach','Staufach','Tasche','Rucksack','Mappe','Modultasche'];
 const PRUEF=['Menge','Vorhanden','Funktion','Datum','Messwert','Gerätecheck'];
 let KATS=[];
-let A=null,tab=(location.hash||'').slice(1)||'artikel',q='',fGilt='',fKat='',fVerf=false,fMehr=false,selA=null,selC=null;
+let A=null,tab=(location.hash||'').slice(1)||'typen',q='',fGilt='',fKat='',fVerf=false,fMehr=false,selA=null,selC=null;
 const NAV=[
- ['Checkliste',[['artikel','Artikel'],['behaelter','Behältnisse'],['fahrzeugpr','Fahrzeugprüfung'],['kat','Kategorien'],['nachl','Nachfülllisten'],['liste','Baureihen & Soll-Listen']]],
- ['Fahrzeuge',[['regel','Regelfahrzeuge'],['ersatz','Ersatzfahrzeuge'],['typen','Fahrzeugtypen'],['wachen','Rettungswachen']]],
+ ['Fahrzeuge',[['typen','Fahrzeugtypen'],['liste','Baureihen & Soll-Listen'],['regel','Regelfahrzeuge'],['ersatz','Ersatzfahrzeuge']]],
+ ['Soll-Liste (Inhalt)',[['fahrzeugpr','Fahrzeugprüfung'],['behaelter','Behältnisse'],['artikel','Artikel']]],
+ ['Nachfüllen & Bestellung',[['kat','Kategorien'],['nachl','Nachfülllisten']]],
+ ['Organisation',[['wachen','Rettungswachen']]],
  ['System',[['sys','Einstellungen']].concat(ME.rolle==='admin'?[['benutzer','Benutzer']]:[])]];
 const VIEWS={artikel:()=>vArtikel(),behaelter:()=>vBehaelter(false),fahrzeugpr:()=>vBehaelter(true),kat:()=>vKat(),nachl:()=>vNachl(),liste:()=>vListe(),regel:()=>{fzMode='regel';return vFz();},ersatz:()=>{fzMode='ersatz';return vFz();},typen:()=>vTypen(),wachen:()=>vWachen(),sys:()=>vSys(),benutzer:()=>vUsers()};
 const cnt=k=>!A?'':({artikel:Object.keys(A.arts||{}).length,kat:A.kategorien.length,nachl:A.nachlisten.length,liste:A.templates.length,regel:A.rufnamen.length,ersatz:A.kennzeichen.filter(x=>x.ersatz).length,typen:Object.keys(A.typen).length,wachen:A.wachen.length,benutzer:A.users?A.users.benutzer.length:''})[k]||'';
@@ -89,7 +91,7 @@ function derive(){
 function typesOf(i){const t=A.tpl[i.template_id];return i.gueltig==='alle'?t.typen.split(','):[i.gueltig];}
 const gl=a=>!a.items.length?'noch kein Ort':a.alle?'Alle Fahrzeuge':(A.multi&&a.tpls.size<A.templates.length?'in '+a.tpls.size+' von '+A.templates.length+' Baureihen':'nur '+[...a.types].map(t=>TL[t]||t).join(' + '));
 function render(){
-  if(!VIEWS[tab])tab='artikel';
+  if(!VIEWS[tab])tab='typen';
   $('#tabs').innerHTML=NAV.map(([g,items])=>`<div class="grp">${g}</div>`+items.map(([k,v])=>`<a class="${tab===k?'act':''}" onclick="go('${k}')">${v}<span class="n">${cnt(k)}</span></a>`).join('')).join('');
   const g=NAV.find(([g,it])=>it.some(x=>x[0]===tab));
   $('#crumb').textContent=g?g[0]+' › '+g[1].find(x=>x[0]===tab)[1]:'';
