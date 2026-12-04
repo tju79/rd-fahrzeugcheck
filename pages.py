@@ -50,7 +50,7 @@ footer.ver{max-width:1100px;margin:0 auto;padding:14px;font-size:13px;color:var(
 HEAD = """<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Fahrzeugcheck Rettungsdienst</title>""" + CSS + """</head><body>
 <script>window.ME={{ me|tojson }};</script>
-<header class="top"><a href="/">Fahrzeugcheck</a><a href="/fehler">Fehler</a>{% if me.rolle in ('leitung','admin') %}<a href="/bestellung">Bestellung</a><a href="/admin">Konfiguration</a>{% endif %}<span class="sp"></span><span id="who" class="muted" style="color:#fff"></span></header><main>
+<header class="top"><a href="/">Fahrzeugcheck</a><a href="/archiv">Archiv</a><a href="/fehler">Fehler</a>{% if me.rolle in ('leitung','admin') %}<a href="/bestellung">Bestellung</a><a href="/admin">Konfiguration</a>{% endif %}<span class="sp"></span><span id="who" class="muted" style="color:#fff"></span></header><main>
 """
 
 COMMON_JS = """
@@ -85,7 +85,7 @@ HOME_PAGE = HEAD + """
 </div>
 <p><button class="pri" onclick="start()">Check starten</button> <span id="err" style="color:var(--bad)"></span></p>
 </div>
-<div class="card"><h2 style="margin-top:0">Letzte Checks</h2><div id="list" class="muted">Lade …</div></div>
+<div class="card"><h2 style="margin-top:0">Letzte Checks <a href="/archiv" style="font-size:15px;font-weight:400;margin-left:10px">Alle Checks (Archiv) →</a></h2><div id="list" class="muted">Lade …</div></div>
 {% raw %}<script>
 """ + COMMON_JS + """
 let S0=null;
@@ -107,7 +107,7 @@ async function init(){
   $('#wache').innerHTML='<option value="">– bitte wählen –</option>'+s.wachen.map(w=>`<option value="${w.id}">${esc(w.name)}</option>`).join('');
   $('#typ').onchange=fillFz;fillFz();
   $('#name').value=ME.name;$('#name').readOnly=true;
-  $('#list').innerHTML=s.checks.length?'<table><tr><th>Datum</th><th>Art</th><th>Fahrzeug</th><th>Wache</th><th>Mitarbeiter</th><th>Typ</th><th>Status</th><th></th></tr>'+s.checks.map(c=>`<tr><td>${esc(c.datum)}</td><td>${c.art==='quartal'?'<span class="badge b-warn">Quartal</span>':'Monat'}</td><td>${esc(c.rufname)} · ${esc(c.kennzeichen)}</td><td>${esc(c.wache)}</td><td>${esc((c.mitarbeiter||[]).join(', '))}${c.abgeschlossen_von?`<div class="hint">abgeschlossen: ${esc(c.abgeschlossen_von)}</div>`:''}</td><td>${esc((s.typen_kurz[c.typ]||c.typ))}</td><td><span class="badge ${c.status==='offen'?'b-warn':'b-ok'}">${c.status}</span></td><td><a href="/check/${c.id}">${c.status==='offen'?'weiter':'ansehen'}</a> · <a href="/check/${c.id}/nachfuellen">Nachfüllen</a>${ME.rolle==='admin'?` · <a href="#" class="noprint" style="color:#b3261e" onclick="delCheck(${c.id},'${esc(c.kennzeichen)}','${c.status}');return false">löschen</a>`:''}</td></tr>`).join('')+'</table>':'Noch keine Checks.';
+  $('#list').innerHTML=s.checks.length?'<table><tr><th>Datum</th><th>Art</th><th>Fahrzeug</th><th>Wache</th><th>Mitarbeiter</th><th>Typ</th><th>Status</th><th></th></tr>'+s.checks.map(c=>`<tr><td>${esc(c.datum)}${c.alt?' <span class="badge b-warn" title="Älter als 6 Monate">⏳</span>':''}</td><td>${c.art==='quartal'?'<span class="badge b-warn">Quartal</span>':'Monat'}</td><td>${esc(c.rufname)} · ${esc(c.kennzeichen)}</td><td>${esc(c.wache)}</td><td>${esc((c.mitarbeiter||[]).join(', '))}${c.abgeschlossen_von?`<div class="hint">abgeschlossen: ${esc(c.abgeschlossen_von)}</div>`:''}</td><td>${esc((s.typen_kurz[c.typ]||c.typ))}</td><td><span class="badge ${c.status==='offen'?'b-warn':'b-ok'}">${c.status}</span></td><td><a href="/check/${c.id}">${c.status==='offen'?'weiter':'ansehen'}</a> · <a href="/check/${c.id}/nachfuellen">Nachfüllen</a>${ME.rolle==='admin'?` · <a href="#" class="noprint" style="color:#b3261e" onclick="delCheck(${c.id},'${esc(c.kennzeichen)}','${c.status}');return false">löschen</a>`:''}</td></tr>`).join('')+'</table>':'Noch keine Checks.';
   showWho();
 }
 async function delCheck(id,kz,st){
@@ -306,6 +306,49 @@ RESTE_PAGE = HEAD + """
 <p style="margin-top:28px">{% if m.weitergegeben %}Weitergegeben/bestellt von {{ m.weitergegeben[0] }} am {{ m.weitergegeben[1] }}{% else %}Weitergegeben an: ______________________ &nbsp; am: ____________ &nbsp; Name: ______________________{% endif %}</p>
 <p class="muted">Erstellt am {{ m.erstellt }} von {{ m.von }} · Fahrzeugcheck {{ ver.version }}</p>
 </main></body></html>"""
+
+ARCHIV_PAGE = HEAD + """
+<h1>Archiv – alle Checks</h1>
+<div id="app" class="muted">Lade …</div>
+{% raw %}<script>
+""" + COMMON_JS + """
+let ST=null,R=[],TOTAL=0,F={q:'',von:'',bis:'',art:'',status:'',wache_id:'',typ:'',alt:''},MON=6;
+async function init(){ST=await api('/api/stamm');await load(true);showWho();}
+function qs(off){const p=new URLSearchParams();for(const k in F)if(F[k])p.set(k,F[k]);p.set('offset',off||0);return p.toString();}
+async function load(reset){
+  const r=await api('/api/archiv?'+qs(reset?0:R.length));MON=r.monate;TOTAL=r.total;R=reset?r.checks:R.concat(r.checks);draw(!reset);
+}
+function setF(k,v){F[k]=v;load(true);}
+let tm=null;function typing(v){F.q=v;clearTimeout(tm);tm=setTimeout(()=>load(true),300);}
+function filters(){
+  return `<div class="card noprint"><div class="grid">
+   <div><label>Suche (Rufname, Kennzeichen, Mitarbeiter)</label><input id="fq" value="${esc(F.q)}" oninput="typing(this.value)"></div>
+   <div><label>Datum von</label><input type="date" value="${F.von}" onchange="setF('von',this.value)"></div>
+   <div><label>Datum bis</label><input type="date" value="${F.bis}" onchange="setF('bis',this.value)"></div>
+   <div><label>Check-Art</label><select onchange="setF('art',this.value)"><option value="">alle</option><option value="monat" ${F.art==='monat'?'selected':''}>Monatscheck</option><option value="quartal" ${F.art==='quartal'?'selected':''}>Quartalscheck</option></select></div>
+   <div><label>Status</label><select onchange="setF('status',this.value)"><option value="">alle</option><option value="offen" ${F.status==='offen'?'selected':''}>offen</option><option value="abgeschlossen" ${F.status==='abgeschlossen'?'selected':''}>abgeschlossen</option></select></div>
+   <div><label>Wache</label><select onchange="setF('wache_id',this.value)"><option value="">alle</option>${ST.wachen.map(w=>`<option value="${w.id}" ${String(F.wache_id)===String(w.id)?'selected':''}>${esc(w.name)}</option>`).join('')}</select></div>
+   <div><label>Fahrzeugtyp</label><select onchange="setF('typ',this.value)"><option value="">alle</option>${Object.keys(ST.typen).map(k=>`<option value="${esc(k)}" ${F.typ===k?'selected':''}>${esc(ST.typen_kurz[k]||ST.typen[k])}</option>`).join('')}</select></div>
+   <div><label>Aufbewahrung</label><select onchange="setF('alt',this.value)"><option value="">alle</option><option value="1" ${F.alt==='1'?'selected':''}>älter als ${MON} Monate</option></select></div>
+  </div></div>`;
+}
+function draw(keepFocus){
+  const act=document.activeElement&&document.activeElement.id==='fq';const pos=act?document.activeElement.selectionStart:0;
+  let h=filters();
+  h+='<div class="card">'+(R.length?'<table><tr><th>Datum</th><th>Art</th><th>Fahrzeug</th><th>Wache</th><th>Mitarbeiter</th><th>Typ</th><th>Status</th><th class="noprint"></th></tr>'
+   +R.map(c=>`<tr><td>${esc(c.datum)}${c.alt?` <span class="badge b-warn" title="Älter als ${MON} Monate (Aufbewahrungsfrist erreicht)">⏳ &gt; ${MON} Mon.</span>`:''}</td><td>${c.art==='quartal'?'<span class="badge b-warn">Quartal</span>':'Monat'}</td><td>${esc(c.rufname)} · ${esc(c.kennzeichen)}</td><td>${esc(c.wache)}</td><td>${esc((c.mitarbeiter||[]).join(', '))}${c.abgeschlossen_von?`<div class="hint">abgeschlossen: ${esc(c.abgeschlossen_von)}</div>`:''}</td><td>${esc(ST.typen_kurz[c.typ]||c.typ)}</td><td><span class="badge ${c.status==='offen'?'b-warn':'b-ok'}">${c.status}</span></td><td class="noprint"><a href="/check/${c.id}">${c.status==='offen'?'weiter':'ansehen'}</a> · <a href="/check/${c.id}/nachfuellen">Nachfüllen</a>${ME.rolle==='admin'?` · <a href="#" style="color:#b3261e" onclick="delCheck(${c.id},'${esc(c.kennzeichen)}');return false">löschen</a>`:''}</td></tr>`).join('')+'</table>'
+   :'Keine Checks gefunden.')
+   +`<div class="bar noprint"><span class="muted">${R.length} von ${TOTAL} Checks</span>${R.length<TOTAL?'<button onclick="load(false)">Mehr anzeigen</button>':''}<button onclick="window.print()">Drucken</button></div></div>`;
+  $('#app').innerHTML=h;
+  if(act){const e=$('#fq');e.focus();try{e.setSelectionRange(pos,pos);}catch(x){}}
+}
+async function delCheck(id,kz){
+  const t=prompt('Check endgültig löschen?\\nAlle Ergebnisse, Auffüllungen und dazu gemeldete Fehler (inkl. QM-Haken) gehen verloren. Das lässt sich nicht rückgängig machen.\\n\\nZur Bestätigung das Kennzeichen eingeben: '+kz);
+  if(t===null)return;if(t.trim().toUpperCase()!==kz.toUpperCase())return alert('Kennzeichen stimmt nicht – nichts gelöscht.');
+  try{await api('/api/check/'+id,undefined,'DELETE');toast('Check gelöscht');load(true);}catch(e){alert(e.message);}
+}
+init();
+</script>{% endraw %}</main><footer class="ver">Fahrzeugcheck · <a href="/version">Version {{ ver.version }}</a> · Build {{ ver.build }} · <a href="/version">Changelog</a></footer></body></html>"""
 
 FEHLER_PAGE = HEAD + """
 <h1>Fehlerübersicht</h1>

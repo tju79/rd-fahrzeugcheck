@@ -10,7 +10,7 @@ import seed
 import version
 from admin_page import ADMIN_PAGE
 from pages import HEAD as PAGE_HEAD
-from pages import BESTELLUNG_PAGE, CHECK_PAGE, FEHLER_PAGE, HOME_PAGE, NACHFUELLEN_PAGE, RESTE_PAGE
+from pages import BESTELLUNG_PAGE, CHECK_PAGE, FEHLER_PAGE, HOME_PAGE, NACHFUELLEN_PAGE, RESTE_PAGE, ARCHIV_PAGE
 
 DB_PATH = os.environ.get("DB_PATH", "/data/check.db")
 # Artikel aus seed.py nur auf ausdrücklichen Wunsch einspielen (Standard: nur die Behälter-Struktur)
@@ -345,16 +345,73 @@ def kat_liste():
 
 # ------------------------------------------------------------------ API: Start
 
-@app.get("/api/stamm")
-def api_stamm():
-    checks = q("SELECT c.id, c.typ, c.art, c.rufname, c.kennzeichen, c.datum, c.status, c.erstellt_von, c.abgeschlossen_von, w.name AS wache "
-               "FROM chk c LEFT JOIN wache w ON w.id=c.wache_id ORDER BY c.id DESC LIMIT 40")
+def aufbewahrung_grenze():
+    """Datum (ISO), an dem ein Check als „älter als die Aufbewahrungsfrist“ gilt (Standard 6 Monate, nur Anzeige)."""
+    mon = int(get_setting("aufbewahrung_monate", "6"))
+    t = datetime.date.today()
+    y, m = t.year, t.month - mon
+    while m < 1:
+        m += 12
+        y -= 1
+    return datetime.date(y, m, min(t.day, 28)).isoformat()
+
+
+def add_mitarbeiter(checks):
+    grenze = aufbewahrung_grenze()
     for c in checks:
         # alle Mitarbeiter, die am Check beteiligt waren: Ersteller, Erfasser einzelner Positionen, Bereichs-Übernahmen
         namen = [c["erstellt_von"]] + [r["b"] for r in q(
             "SELECT bearbeiter AS b FROM result WHERE check_id=? UNION SELECT bearbeiter FROM claim WHERE check_id=? ORDER BY 1",
             (c["id"], c["id"]))]
         c["mitarbeiter"] = list(dict.fromkeys(n for n in namen if n))
+        c["alt"] = bool(c["datum"]) and c["datum"] <= grenze
+    return checks
+
+
+@app.route("/archiv")
+def archiv_page():
+    return render_template_string(ARCHIV_PAGE)
+
+
+@app.get("/api/archiv")
+def api_archiv():
+    a = request.args
+    w, p = [], []
+    if a.get("q", "").strip():
+        t = "%" + a["q"].strip() + "%"
+        w.append("(c.rufname LIKE ? OR c.kennzeichen LIKE ? OR c.erstellt_von LIKE ? OR c.abgeschlossen_von LIKE ?"
+                 " OR EXISTS(SELECT 1 FROM result r WHERE r.check_id=c.id AND r.bearbeiter LIKE ?)"
+                 " OR EXISTS(SELECT 1 FROM claim cl WHERE cl.check_id=c.id AND cl.bearbeiter LIKE ?))")
+        p += [t] * 6
+    if a.get("von"):
+        w.append("c.datum>=?"); p.append(a["von"])
+    if a.get("bis"):
+        w.append("c.datum<=?"); p.append(a["bis"])
+    if a.get("art") in CHECK_ARTEN:
+        w.append("c.art=?"); p.append(a["art"])
+    if a.get("status") in ("offen", "abgeschlossen"):
+        w.append("c.status=?"); p.append(a["status"])
+    if a.get("wache_id", type=int):
+        w.append("c.wache_id=?"); p.append(a.get("wache_id", type=int))
+    if a.get("typ"):
+        w.append("c.typ=?"); p.append(a["typ"])
+    if a.get("alt") == "1":
+        w.append("c.datum<=?"); p.append(aufbewahrung_grenze())
+    where = (" WHERE " + " AND ".join(w)) if w else ""
+    total = q1("SELECT COUNT(*) AS n FROM chk c" + where, p)["n"]
+    lim = max(1, min(200, a.get("limit", 50, type=int)))
+    off = max(0, a.get("offset", 0, type=int))
+    rows = q("SELECT c.id, c.typ, c.art, c.rufname, c.kennzeichen, c.datum, c.status, c.erstellt_von, c.abgeschlossen_von, w.name AS wache "
+             "FROM chk c LEFT JOIN wache w ON w.id=c.wache_id" + where + " ORDER BY c.datum DESC, c.id DESC LIMIT ? OFFSET ?", p + [lim, off])
+    return jsonify(checks=add_mitarbeiter(rows), total=total, monate=int(get_setting("aufbewahrung_monate", "6")))
+
+
+
+@app.get("/api/stamm")
+def api_stamm():
+    checks = q("SELECT c.id, c.typ, c.art, c.rufname, c.kennzeichen, c.datum, c.status, c.erstellt_von, c.abgeschlossen_von, w.name AS wache "
+               "FROM chk c LEFT JOIN wache w ON w.id=c.wache_id ORDER BY c.id DESC LIMIT 40")
+    add_mitarbeiter(checks)
     return jsonify(typen=typen_info()[0], typen_kurz=typen_info()[1], wachen=q("SELECT * FROM wache ORDER BY CASE WHEN sort IS NULL THEN 1 ELSE 0 END, sort, name"),
                    rufnamen=q("SELECT * FROM rufname WHERE aktiv=1 ORDER BY name"), kennzeichen=q("SELECT * FROM kennzeichen WHERE aktiv=1 ORDER BY ersatz, kz"), bauart=BAUART,
                    baureihen=q("SELECT id, name, typen FROM template ORDER BY name"),

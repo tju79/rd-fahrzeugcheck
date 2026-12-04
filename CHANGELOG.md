@@ -2,6 +2,13 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.15.1 – 2026-12-04
+- Artikel: Bei „Weiterer Ort“ und in der Ortsauswahl erscheinen die Prüfbereiche der Fahrzeugprüfung (Fahrzeug, Motorraum, Elektrische Anlage …) nicht mehr als Lagerorte; nur noch Behältnisse
+
+## 0.15.0 – 2026-12-04
+- Neue Seite „Archiv“ (für alle Benutzer, in der Menüleiste): alle Checks mit Suche (Rufname, Kennzeichen, Mitarbeiter) und Filtern nach Datum von/bis, Check-Art, Status, Wache, Fahrzeugtyp und Aufbewahrung; 50 Checks pro Seite mit „Mehr anzeigen“, Drucken. Administratoren können dort Checks löschen
+- Checks, die älter als 6 Monate sind (QM-Vorgabe), tragen das Symbol ⏳ im Archiv und in der Liste der letzten Checks. Es wird nichts automatisch gelöscht
+
 ## 0.14.0 – 2026-12-04
 - E-Mail-Versand (SMTP): Administratoren hinterlegen unter Konfiguration › Einstellungen Server, Port, Verschlüsselung, Anmeldung und Absender und können eine Testmail senden. Je Nachfüllliste lassen sich Empfänger eintragen (Konfiguration › Nachfülllisten). Auf der Nachfüllseite sendet „Per E-Mail senden“ die Resteliste als PDF an diese Empfänger und markiert sie als weitergegeben. Das Passwort wird nicht angezeigt und nur Administratoren können die Mail-Einstellungen ändern
 
