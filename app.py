@@ -186,6 +186,11 @@ def init_db():
     except sqlite3.OperationalError:
         pass
     try:
+        con.execute("ALTER TABLE container ADD COLUMN geraet INTEGER DEFAULT 0")
+        con.commit()
+    except sqlite3.OperationalError:
+        pass
+    try:
         con.execute("ALTER TABLE nachliste ADD COLUMN mail_an TEXT DEFAULT ''")
         con.commit()
     except sqlite3.OperationalError:
@@ -1244,8 +1249,8 @@ def api_tpl_add():
                     rest.append(c)
                     continue
                 cmap[c["id"]] = db().execute(
-                    "INSERT INTO container(template_id,parent_id,name,art,mobil,standort,sort) VALUES(?,?,?,?,?,?,?)",
-                    (tid, cmap.get(c["parent_id"]), c["name"], c["art"], c["mobil"], c["standort"], c["sort"])).lastrowid
+                    "INSERT INTO container(template_id,parent_id,name,art,mobil,standort,sort,geraet) VALUES(?,?,?,?,?,?,?,?)",
+                    (tid, cmap.get(c["parent_id"]), c["name"], c["art"], c["mobil"], c["standort"], c["sort"], c["geraet"] or 0)).lastrowid
             if len(rest) == len(todo):
                 break
             todo = rest
@@ -1282,8 +1287,52 @@ def api_container_add():
     if par and not q1("SELECT 1 AS x FROM container WHERE id=? AND template_id=?", (par, tid)):
         return jsonify(error="Ungültiges übergeordnetes Behältnis."), 400
     srt = (q1("SELECT MAX(sort) AS m FROM container WHERE template_id=?", (tid,))["m"] or 0) + 1
-    return jsonify(id=ex("INSERT INTO container(template_id,parent_id,name,art,mobil,standort,sort) VALUES(?,?,?,?,0,'',?)",
-                         (tid, par, name, d.get("art") or ("Fach" if par else "Schrank"), srt)))
+    return jsonify(id=ex("INSERT INTO container(template_id,parent_id,name,art,mobil,standort,sort,geraet) VALUES(?,?,?,?,0,'',?,?)",
+                         (tid, par, name, d.get("art") or ("Fach" if par else "Schrank"), srt, 1 if d.get("geraet") else 0)))
+
+
+@app.post("/api/admin/container/<int:cid>/kopieren")
+def api_container_copy(cid):
+    """Behältnis samt Unterfächern und aktiven Positionen in eine Baureihe kopieren (auch in dieselbe).
+    JSON: template_id (Ziel-Baureihe), parent_id (Ziel-Behältnis; leer = oberste Ebene)."""
+    d = request.get_json(force=True)
+    c = q1("SELECT * FROM container WHERE id=?", (cid,))
+    tpl = q1("SELECT * FROM template WHERE id=?", (d.get("template_id") or 0,))
+    if not c or not tpl:
+        return jsonify(error="Ungültiges Ziel."), 400
+    tid = tpl["id"]
+    par = d.get("parent_id") or None
+    if par and not q1("SELECT 1 AS x FROM container WHERE id=? AND template_id=?", (par, tid)):
+        return jsonify(error="Ungültiges Ziel-Behältnis."), 400
+    if _cont_top_art(cid) == "Fahrzeugprüfung" or (par and _cont_top_art(par) == "Fahrzeugprüfung"):
+        return jsonify(error="Prüfbereiche der Fahrzeugprüfung lassen sich nicht kopieren."), 400
+    typen = tpl["typen"].split(",")
+    # Teilbaum einsammeln (Eltern vor Kindern)
+    tree, todo = [c], [c["id"]]
+    while todo:
+        kids = q("SELECT * FROM container WHERE parent_id IN (%s) ORDER BY sort, id" % ",".join("?" * len(todo)), todo)
+        tree += kids
+        todo = [k["id"] for k in kids]
+    srt = (q1("SELECT MAX(sort) AS m FROM container WHERE template_id=? AND parent_id IS ?", (tid, par))["m"] or 0) + 1
+    name = c["name"]
+    if c["template_id"] == tid and (c["parent_id"] or None) == par:
+        name += " (Kopie)"
+    cmap = {}
+    for k in tree:
+        cmap[k["id"]] = db().execute(
+            "INSERT INTO container(template_id,parent_id,name,art,mobil,standort,sort,geraet) VALUES(?,?,?,?,?,?,?,?)",
+            (tid, par if k["id"] == cid else cmap[k["parent_id"]], name if k["id"] == cid else k["name"], k["art"], k["mobil"],
+             k["standort"], srt if k["id"] == cid else k["sort"], k["geraet"] or 0)).lastrowid
+    n = 0
+    for i in q("SELECT * FROM item WHERE container_id IN (%s) AND aktiv=1 ORDER BY sort" % ",".join("?" * len(cmap)), list(cmap)):
+        g = i["gueltig"] if i["gueltig"] in typen else "alle"
+        db().execute("INSERT INTO item(template_id,container_id,artikel_id,soll,soll_art,pruefart,verfall,gueltig,optional,hinweis,sort)"
+                     " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                     (tid, cmap[i["container_id"]], i["artikel_id"], i["soll"], i["soll_art"], i["pruefart"], i["verfall"],
+                      g, i["optional"], i["hinweis"], i["sort"]))
+        n += 1
+    db().commit()
+    return jsonify(id=cmap[cid], positionen=n)
 
 
 @app.delete("/api/admin/container/<int:cid>")
@@ -1416,7 +1465,7 @@ def api_tpl(tid):
 @app.patch("/api/admin/container/<int:cid>")
 def api_container(cid):
     d = request.get_json(force=True)
-    for k in ("name", "art", "mobil", "standort"):
+    for k in ("name", "art", "mobil", "standort", "geraet"):
         if k in d:
             ex("UPDATE container SET %s=? WHERE id=?" % k, (d[k], cid))
     return jsonify(ok=True)

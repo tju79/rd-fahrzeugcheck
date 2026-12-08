@@ -2,6 +2,10 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.21.0 – 2026-12-08
+- Behältnis kopieren: Unter „Behältnisse“ gibt es „⧉ Kopieren …“. Das Behältnis wird samt Unterfächern und Positionen in eine wählbare Baureihe unter ein wählbares Behältnis (oder auf die oberste Ebene) kopiert, auch in dieselbe Baureihe (Name mit „(Kopie)“). Die Kopie ist unabhängig vom Original; „Gilt für“ wird auf „alle“ gesetzt, wenn die Ziel-Baureihe den Fahrzeugtyp nicht hat. Prüfbereiche der Fahrzeugprüfung lassen sich nicht kopieren
+- Medizingeräte: Behältnisse lassen sich als „Medizingerät“ markieren. Neuer Menüpunkt „Geräte“ (Kürzel G) mit Übersicht Gerät × Baureihe (mit Fahrzeugtypen): Haken mit Positionszahl und Link zum Behältnis, fehlende Baureihen mit „+ kopieren“; „+ Gerät anlegen“ für neue Geräte. „Baureihe kopieren“ übernimmt die Markierung
+
 ## 0.20.0 – 2026-12-08
 - Behältnisse per Maus in ein anderes Behältnis verschieben: Am Griff ⠿ ziehen. Am oberen oder unteren Rand einer Zeile wird davor bzw. danach einsortiert (auch in einem anderen Behältnis oder auf der obersten Ebene), in der Mitte einer Zeile wird das Behältnis dort hineingelegt. Ein Wechsel der Ebene wird erst nach Rückfrage „Ja, verschieben“ / „Abbrechen“ ausgeführt (Esc oder Klick daneben bricht ab); reines Sortieren braucht keine Bestätigung. Positionen und Unterfächer wandern mit; ein Verschieben in sich selbst oder ein eigenes Unterfach wird verhindert, die Fahrzeugprüfung bleibt getrennt
 

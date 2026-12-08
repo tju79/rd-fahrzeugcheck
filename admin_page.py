@@ -62,19 +62,19 @@ ADMIN_PAGE = HEAD.replace("</head>", EXTRA_CSS + "</head>") + """
 {% raw %}<script>
 """ + COMMON_JS + """
 let TL={};
-const ARTEN=['Fahrzeugprüfung','Bereich','Schrank','Fach','Staufach','Tasche','Rucksack','Mappe','Modultasche'];
+const ARTEN=['Fahrzeugprüfung','Bereich','Schrank','Fach','Staufach','Tasche','Rucksack','Mappe','Modultasche','Gerät'];
 const PRUEF=['Menge','Vorhanden','Funktion','Datum','Messwert','Gerätecheck'];
 let KATS=[];
 let A=null,tab=(location.hash||'').slice(1)||'typen',q='',fGilt='',fKat='',fVerf=false,fMehr=false,selA=null,selC=null;
 const NAV=[
  ['Fahrzeuge',[['typen','Fahrzeugtypen'],['liste','Baureihen & Soll-Listen'],['regel','Regelfahrzeuge'],['ersatz','Ersatzfahrzeuge']]],
- ['Soll-Liste (Inhalt)',[['fahrzeugpr','Fahrzeugprüfung'],['behaelter','Behältnisse'],['artikel','Artikel']]],
+ ['Soll-Liste (Inhalt)',[['fahrzeugpr','Fahrzeugprüfung'],['behaelter','Behältnisse'],['geraete','Geräte'],['artikel','Artikel']]],
  ['Nachfüllen & Bestellung',[['kat','Kategorien'],['nachl','Nachfülllisten']]],
  ['Organisation',[['wachen','Rettungswachen']]],
  ['System',[['sys','Einstellungen']].concat(ME.rolle==='admin'?[['benutzer','User']]:[])]];
-const VIEWS={artikel:()=>vArtikel(),behaelter:()=>vBehaelter(false),fahrzeugpr:()=>vBehaelter(true),kat:()=>vKat(),nachl:()=>vNachl(),liste:()=>vListe(),regel:()=>{fzMode='regel';return vFz();},ersatz:()=>{fzMode='ersatz';return vFz();},typen:()=>vTypen(),wachen:()=>vWachen(),sys:()=>vSys(),benutzer:()=>vUsers()};
-const cnt=k=>!A?'':({artikel:Object.keys(A.arts||{}).length,kat:A.kategorien.length,nachl:A.nachlisten.length,liste:A.templates.length,regel:A.rufnamen.length,ersatz:A.kennzeichen.filter(x=>x.ersatz).length,typen:Object.keys(A.typen).length,wachen:A.wachen.length,benutzer:A.users?A.users.benutzer.length:''})[k]||'';
-const KEYS={f:'fahrzeugpr',b:'behaelter',a:'artikel',k:'kat',e:'sys',u:'benutzer'};
+const VIEWS={artikel:()=>vArtikel(),behaelter:()=>vBehaelter(false),geraete:()=>vGeraete(),fahrzeugpr:()=>vBehaelter(true),kat:()=>vKat(),nachl:()=>vNachl(),liste:()=>vListe(),regel:()=>{fzMode='regel';return vFz();},ersatz:()=>{fzMode='ersatz';return vFz();},typen:()=>vTypen(),wachen:()=>vWachen(),sys:()=>vSys(),benutzer:()=>vUsers()};
+const cnt=k=>!A?'':({geraete:geraeteListe().length,artikel:Object.keys(A.arts||{}).length,kat:A.kategorien.length,nachl:A.nachlisten.length,liste:A.templates.length,regel:A.rufnamen.length,ersatz:A.kennzeichen.filter(x=>x.ersatz).length,typen:Object.keys(A.typen).length,wachen:A.wachen.length,benutzer:A.users?A.users.benutzer.length:''})[k]||'';
+const KEYS={f:'fahrzeugpr',b:'behaelter',g:'geraete',a:'artikel',k:'kat',e:'sys',u:'benutzer'};
 const keyOf=k=>(Object.entries(KEYS).find(([x,v])=>v===k)||[''])[0];
 document.addEventListener('keydown',ev=>{
   if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey||!A)return;
@@ -207,10 +207,11 @@ function vBehaelter(fz){
     h+=`<h2 style="margin-top:0">${esc(c.pfad)}</h2>
      <div class="grid"><div style="grid-column:1/-1"><label>Name</label><input value="${esc(c.name)}" onchange="cPatch(${c.id},{name:this.value})"></div>
      ${fz?'':`     <div><label>Art</label><select onchange="cPatch(${c.id},{art:this.value})">${ARTEN.filter(a=>a!=='Fahrzeugprüfung'||c.art===a).map(a=>`<option ${a===c.art?'selected':''}>${a}</option>`).join('')}</select></div>
+     <div><label>Medizingerät</label><select onchange="cPatch(${c.id},{geraet:+this.value})"><option value="0" ${c.geraet?'':'selected'}>nein</option><option value="1" ${c.geraet?'selected':''}>ja (erscheint unter „Geräte“)</option></select></div>
      <div><label>Mobil (Tasche/Rucksack/Mappe)</label><select onchange="cPatch(${c.id},{mobil:+this.value})"><option value="0" ${c.mobil?'':'selected'}>nein</option><option value="1" ${c.mobil?'selected':''}>ja</option></select></div>
      <div style="grid-column:1/-1"><label>Standort im Fahrzeug ${c.mobil?'(wird im Check angezeigt)':''}</label><input value="${esc(c.standort)}" placeholder="z. B. Deckenfach" onchange="cPatch(${c.id},{standort:this.value})"></div>`}</div>
      <div class="bar"><button class="small" ${ix<=0?'disabled':''} onclick="moveCont(${c.id},-1)">▲ nach oben</button><button class="small" ${ix>=sibs.length-1?'disabled':''} onclick="moveCont(${c.id},1)">▼ nach unten</button>
-      <input id="nc_sub" placeholder="${fz?'Unterpunkt anlegen, z. B. Beleuchtung':'Unterfach anlegen, z. B. Fach 1'}" style="flex:1;min-width:140px"><button onclick="addCont(${c.id})">${fz?'+ Unterpunkt':'+ Unterfach'}</button><button class="small" onclick="delCont(${c.id})">✕ ${W.e} löschen</button></div>
+      <input id="nc_sub" placeholder="${fz?'Unterpunkt anlegen, z. B. Beleuchtung':'Unterfach anlegen, z. B. Fach 1'}" style="flex:1;min-width:140px"><button onclick="addCont(${c.id})">${fz?'+ Unterpunkt':'+ Unterfach'}</button><button class="small" onclick="delCont(${c.id})">✕ ${W.e} löschen</button>${fz?'':`<button class="small" onclick="copyDlg(${c.id})">⧉ Kopieren …</button>`}</div>
      <h3>${fz?'Prüfpunkte':'Direkt enthaltene Artikel'} (${items.length})</h3>`;
     h+=items.length?'<div style="overflow:auto;max-height:46vh"><table class="ptab"><tr><th>'+(fz?'Prüfpunkt':'Artikel')+'</th><th>Soll</th><th>Gilt für</th><th>Verfall</th></tr>'+items.map(i=>{const a=A.arts[i.artikel_id];
       return `<tr data-sort="item" data-group="${c.id}" data-id="${i.id}"><td><span class="grip" title="Ziehen zum Sortieren">⠿</span><a href="#" onclick="selA=${i.artikel_id};go('artikel');return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}</td>${fz?`<td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td><td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td>`:`<td>${i.soll==null?'–':i.soll}</td><td>${giltTxt(i)}</td><td>${i.verfall?'✔':''}</td>`}</tr>`;}).join('')+'</table></div>':`<div class="muted">${kids(c.id).length?(fz?'':'Dieses Behältnis enthält selbst keine Artikel, nur Unterfächer.'):(fz?'Noch keine Prüfpunkte hinterlegt.':'Noch keine Artikel hinterlegt.')}</div>`;
@@ -484,6 +485,50 @@ async function relocate(did,tid,zone){
     if(!ok)return;}
   wrap(api('/api/admin/container/'+did+'/verschieben',{parent_id:par,before_id:before}));
 }
+function contPath(c){const p=[];let x=c;while(x){p.unshift(x.name);x=x.parent_id?A.cmap[x.parent_id]:null;}return p.join(' › ');}
+function subIds(id){const s=new Set([id]);let ch=true;while(ch){ch=false;for(const c of Object.values(A.cmap))if(c.parent_id&&s.has(c.parent_id)&&!s.has(c.id)){s.add(c.id);ch=true;}}return s;}
+function nonFz(c){let x=c;while(x.parent_id&&A.cmap[x.parent_id])x=A.cmap[x.parent_id];return x.art!=='Fahrzeugprüfung';}
+function parentOpts(tid){return '<option value="">(oberste Ebene)</option>'+(A.templates.find(t=>t.template.id===tid)||{containers:[]}).containers.filter(nonFz).map(c=>({c,p:contPath(c)})).sort((a,b)=>a.p.localeCompare(b.p,'de')).map(x=>`<option value="${x.c.id}">${esc(x.p)}</option>`).join('');}
+function copyDlg(cid,preT){
+  const c=A.cmap[cid];if(!c)return;const bg=document.createElement('div');bg.className='dlg-bg';
+  const t0=preT||c.template_id;
+  bg.innerHTML='<div class="dlg" role="dialog" aria-modal="true"><p><b>„'+esc(c.name)+'“</b> kopieren</p>'
+   +'<label>In Baureihe</label><select id="cp_t">'+A.templates.map(t=>`<option value="${t.template.id}" ${t.template.id===t0?'selected':''}>${esc(t.template.name)}</option>`).join('')+'</select>'
+   +'<label>Unter Behältnis</label><select id="cp_p"></select>'
+   +'<p class="muted" style="font-size:14px;margin:10px 0 16px">Unterfächer und Positionen (Artikel, Soll, Prüfart …) werden mitkopiert. Die Kopie ist danach unabhängig vom Original.</p>'
+   +'<div class="bar"><button class="small" id="dl_no">Abbrechen</button><button id="dl_yes">Kopieren</button></div></div>';
+  const done=()=>{document.removeEventListener('keydown',kd,true);bg.remove();};
+  const kd=ev=>{if(ev.key==='Escape'){ev.stopPropagation();done();}};
+  document.addEventListener('keydown',kd,true);
+  document.body.appendChild(bg);
+  const st=bg.querySelector('#cp_t'),sp=bg.querySelector('#cp_p');
+  const fill=()=>{sp.innerHTML=parentOpts(+st.value);};fill();st.onchange=fill;
+  bg.querySelector('#dl_no').onclick=done;bg.onclick=ev=>{if(ev.target===bg)done();};
+  bg.querySelector('#dl_yes').onclick=async()=>{
+    try{const r=await api('/api/admin/container/'+cid+'/kopieren',{template_id:+st.value,parent_id:sp.value?+sp.value:null});
+      done();selT=+st.value;selC=r.id;toast('Kopiert ('+r.positionen+' Positionen)');await reload();if(tab==='behaelter'||tab==='geraete'){tab=tab;render();}}
+    catch(e){alert(e.message);}};
+  bg.querySelector('#dl_no').focus();}
+function geraeteListe(){
+  const m={};
+  (A?A.templates:[]).forEach(t=>t.containers.forEach(c=>{if(!c.geraet)return;const k=c.name.trim().toLowerCase();(m[k]=m[k]||{name:c.name.trim(),cells:{}}).cells[t.template.id]=c;}));
+  return Object.values(m).sort((a,b)=>a.name.localeCompare(b.name,'de'));}
+function vGeraete(){
+  const L=geraeteListe(),TT=A.templates;
+  const typTxt=t=>t.template.typen.split(',').map(k=>(A.typen_kurz&&A.typen_kurz[k])||k).join(' / ');
+  const nPos=(t,c)=>{const s=subIds(c.id);return t.items.filter(i=>s.has(i.container_id)).length;};
+  let h=`<h2 style="margin-top:0">Geräte</h2><p class="muted">Medizingeräte mit ihrem Inhalt (Prüfpunkte und Verbrauchsmaterial). Ein Gerät ist ein Behältnis mit der Markierung „Medizingerät“. Hier siehst du, in welcher Baureihe es schon angelegt ist; in den übrigen kopierst du es mit einem Klick. Der Inhalt wird danach je Baureihe unter „Behältnisse“ gepflegt.</p>
+   <div class="bar"><input id="ng_name" placeholder="Neues Gerät, z. B. Corpuls3" style="flex:1;min-width:180px"><select id="ng_t">${TT.map(t=>`<option value="${t.template.id}">${esc(t.template.name)}</option>`).join('')}</select><button onclick="addGeraet()">+ Gerät anlegen</button></div>`;
+  if(!L.length)return h+'<div class="empty">Noch keine Geräte. Lege oben eines an oder markiere ein vorhandenes Behältnis unter „Behältnisse“ als Medizingerät.</div>';
+  h+=`<div style="overflow-x:auto"><table class="ptab"><thead><tr><th>Gerät</th>${TT.map(t=>`<th>${esc(t.template.name)}<div class="muted" style="font-weight:400;font-size:12px">${esc(typTxt(t))}</div></th>`).join('')}</tr></thead><tbody>`;
+  for(const d of L){
+    const src=Object.values(d.cells)[0];
+    h+=`<tr><td><b>${esc(d.name)}</b></td>`+TT.map(t=>{const c=d.cells[t.template.id];
+      return c?`<td><a href="#" onclick="selT=${t.template.id};selC=${c.id};go('behaelter');return false">✓ ${nPos(t,c)} Pos.</a>${c.parent_id?`<div class="muted" style="font-size:12px">in ${esc(contPath(A.cmap[c.parent_id]))}</div>`:''}</td>`
+       :`<td><button class="small" onclick="copyDlg(${src.id},${t.template.id})">+ kopieren</button></td>`;}).join('')+'</tr>';}
+  return h+'</tbody></table></div>';}
+function addGeraet(){const n=$('#ng_name').value.trim();if(!n)return alert('Bitte einen Namen angeben.');
+  api('/api/admin/container',{template_id:+$('#ng_t').value,name:n,art:'Gerät',geraet:1}).then(async r=>{selT=+$('#ng_t').value;selC=r.id;toast('Gespeichert');await reload();}).catch(e=>alert(e.message));}
 function moveSort(what,id,d){const list=what==='wache'?A.wachen:what==='nachliste'?A.nachlisten:A.kategorien,o=list.map(x=>x.id),i=o.indexOf(id),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];wrap(api('/api/admin/'+what+'-reihenfolge',{order:o}));}
 const wP=(id,p)=>wrap(api('/api/admin/wache/'+id,p,'PATCH'));
 const typP=(k,p)=>wrap(api('/api/admin/fahrzeugtyp/'+k,p,'PATCH'));
