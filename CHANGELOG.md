@@ -2,6 +2,10 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.19.0 – 2026-12-08
+- Behältnis löschen: Entfernte (inaktive) und ungenutzte Positionen blockieren das Löschen nicht mehr und werden mit dem Behältnis gelöscht. Gesperrt bleibt es nur, wenn erfasste Checks darauf verweisen (mit Anzahl in der Meldung); die Rückfrage nennt die Zahl der betroffenen Positionen
+- Tastenkürzel in der Konfiguration (außerhalb von Eingabefeldern): F Fahrzeugprüfung, B Behältnisse, A Artikel, K Kategorien, E Einstellungen, U User (nur Admin); Menüpunkt „Benutzer“ heißt jetzt „User“; die Buchstaben stehen im Menü
+
 ## 0.18.0 – 2026-12-04
 - Artikel werden nur noch unter „Artikel“ gepflegt: Die Behältnis-Seite zeigt die enthaltenen Artikel nur an (Soll, Gilt für, Verfall) und hat kein „Neu hinzufügen“ mehr; nur die Prüfpunkte der Fahrzeugprüfung bleiben dort bearbeitbar
 - Artikel › Orte nach Baureihe gegliedert: Je Baureihe stehen die Orte des Artikels oder „nicht vorhanden“ mit Auswahl, um ihn dort aufzunehmen (auch für die RTW-Baureihe). Neu „In allen Baureihen anwenden“: legt den Artikel in den Baureihen ohne ihn in das Behältnis mit gleichem Namen und übernimmt Soll, Prüfart und Verfall

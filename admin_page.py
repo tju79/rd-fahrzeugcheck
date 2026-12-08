@@ -10,6 +10,8 @@ EXTRA_CSS = """
 .snav a:hover{background:#f1f3f6}
 .snav a.act{background:var(--red);color:#fff}
 .snav a .n{font-size:12px;font-weight:700;opacity:.75}
+.snav a .n{margin-left:auto}.snav kbd.key{font:600 11px ui-monospace,monospace;border:1px solid var(--line);border-radius:4px;padding:0 5px;color:var(--mut);background:#fff;min-width:16px;text-align:center}.snav a.act kbd.key{color:var(--ink)}
+@media(max-width:1000px),(pointer:coarse){.snav kbd.key{display:none}}
 .crumb{color:var(--mut);font-size:14px;margin:0 0 6px}
 @media(max-width:1000px){.cfg{grid-template-columns:1fr}.snav{position:static;display:flex;flex-wrap:wrap;gap:4px;align-items:center}.snav .grp{padding:4px 8px 4px 4px}.snav a{padding:7px 12px;border:1px solid var(--line)}}
 .atabs{display:flex;gap:6px;border-bottom:2px solid var(--line);margin:8px 0 14px;flex-wrap:wrap}
@@ -68,9 +70,18 @@ const NAV=[
  ['Soll-Liste (Inhalt)',[['fahrzeugpr','Fahrzeugprüfung'],['behaelter','Behältnisse'],['artikel','Artikel']]],
  ['Nachfüllen & Bestellung',[['kat','Kategorien'],['nachl','Nachfülllisten']]],
  ['Organisation',[['wachen','Rettungswachen']]],
- ['System',[['sys','Einstellungen']].concat(ME.rolle==='admin'?[['benutzer','Benutzer']]:[])]];
+ ['System',[['sys','Einstellungen']].concat(ME.rolle==='admin'?[['benutzer','User']]:[])]];
 const VIEWS={artikel:()=>vArtikel(),behaelter:()=>vBehaelter(false),fahrzeugpr:()=>vBehaelter(true),kat:()=>vKat(),nachl:()=>vNachl(),liste:()=>vListe(),regel:()=>{fzMode='regel';return vFz();},ersatz:()=>{fzMode='ersatz';return vFz();},typen:()=>vTypen(),wachen:()=>vWachen(),sys:()=>vSys(),benutzer:()=>vUsers()};
 const cnt=k=>!A?'':({artikel:Object.keys(A.arts||{}).length,kat:A.kategorien.length,nachl:A.nachlisten.length,liste:A.templates.length,regel:A.rufnamen.length,ersatz:A.kennzeichen.filter(x=>x.ersatz).length,typen:Object.keys(A.typen).length,wachen:A.wachen.length,benutzer:A.users?A.users.benutzer.length:''})[k]||'';
+const KEYS={f:'fahrzeugpr',b:'behaelter',a:'artikel',k:'kat',e:'sys',u:'benutzer'};
+const keyOf=k=>(Object.entries(KEYS).find(([x,v])=>v===k)||[''])[0];
+document.addEventListener('keydown',ev=>{
+  if(ev.ctrlKey||ev.altKey||ev.metaKey||ev.shiftKey||!A)return;
+  const el=document.activeElement,tg=el&&el.tagName;
+  if(tg==='INPUT'||tg==='TEXTAREA'||tg==='SELECT'||(el&&el.isContentEditable))return;
+  const t=KEYS[ev.key.toLowerCase()];
+  if(!t||!VIEWS[t]||(t==='benutzer'&&ME.rolle!=='admin'))return;
+  ev.preventDefault();go(t);});
 window.addEventListener('hashchange',()=>{const k=location.hash.slice(1);if(k&&k!==tab&&A){tab=k;render();}});
 function go(k){tab=k;try{history.replaceState(null,'','#'+k);}catch(e){}render();window.scrollTo(0,0);}
 
@@ -95,7 +106,7 @@ function typesOf(i){const t=A.tpl[i.template_id];return i.gueltig==='alle'?t.typ
 const gl=a=>!a.items.length?'noch kein Ort':a.alle?'Alle Fahrzeuge':(A.multi&&a.tpls.size<A.templates.length?'in '+a.tpls.size+' von '+A.templates.length+' Baureihen':'nur '+[...a.types].map(t=>TL[t]||t).join(' + '));
 function render(){
   if(!VIEWS[tab])tab='typen';
-  $('#tabs').innerHTML=NAV.map(([g,items])=>`<div class="grp">${g}</div>`+items.map(([k,v])=>`<a class="${tab===k?'act':''}" onclick="go('${k}')">${v}<span class="n">${cnt(k)}</span></a>`).join('')).join('');
+  $('#tabs').innerHTML=NAV.map(([g,items])=>`<div class="grp">${g}</div>`+items.map(([k,v])=>`<a class="${tab===k?'act':''}" onclick="go('${k}')">${v}<span class="n">${cnt(k)}</span><kbd class="key" title="Tastenkürzel">${keyOf(k).toUpperCase()}</kbd></a>`).join('')).join('');
   const g=NAV.find(([g,it])=>it.some(x=>x[0]===tab));
   $('#crumb').textContent=g?g[0]+' › '+g[1].find(x=>x[0]===tab)[1]:'';
   $('#app').innerHTML=VIEWS[tab]();
@@ -209,7 +220,7 @@ function vBehaelter(fz){
 function addCont(parent,fz){const el=$(parent?'#nc_sub':'#nc_top'),n=el.value.trim();if(!n)return alert('Bitte einen Namen angeben.');
   api('/api/admin/container',{template_id:selT,parent_id:parent,name:n,art:(!parent&&fz)?'Fahrzeugprüfung':undefined}).then(async r=>{selC=r.id;toast('Gespeichert');await reload();}).catch(e=>alert(e.message));}
 const moveCont=(id,d)=>wrap(api('/api/admin/container/'+id+'/move',{dir:d}));
-function delCont(id){if(confirm('Behältnis wirklich löschen?'))api('/api/admin/container/'+id,undefined,'DELETE').then(async()=>{selC=null;toast('Gelöscht');await reload();}).catch(e=>alert(e.message));}
+function delCont(id){const n=(A.templates.find(t=>t.items.some(i=>i.container_id===id))||{items:[]}).items.filter(i=>i.container_id===id).length;if(confirm('Behältnis wirklich löschen?'+(n?'\\n\\nEs enthält noch '+n+' Position(en), die mit gelöscht werden. Die Artikel selbst bleiben unter „Artikel“ erhalten.':'')))api('/api/admin/container/'+id,undefined,'DELETE').then(async()=>{selC=null;toast('Gelöscht');await reload();}).catch(e=>alert(e.message));}
 
 /* ---------------- Liste / Allgemein ---------------- */
 function vListe(){
@@ -331,7 +342,7 @@ function vUsers(){
    <div><label>Gruppe</label><select onchange="uP(${u.id},{rolle:this.value})">${R.map(([k,v])=>`<option value="${k}" ${k===u.rolle?'selected':''}>${esc(v)}</option>`).join('')}</select></div>
    <div class="ck"><label><input type="checkbox" ${u.aktiv?'checked':''} onchange="uP(${u.id},{aktiv:this.checked})">Aktiv</label>
     <button class="small" onclick="uPw(${u.id})">Passwort setzen</button>${u.id!==U.me?`<button class="small" onclick="uDel(${u.id})">✕</button>`:''}</div></div></div>`;
-  return `<div class="card"><h2 style="margin-top:0">Benutzer &amp; Gruppen</h2>
+  return `<div class="card"><h2 style="margin-top:0">User &amp; Gruppen</h2>
    <p class="muted"><b>Prüfer:</b> Checks durchführen und Nachfüllen. <b>Konfiguration/Leitung:</b> zusätzlich Konfiguration, Bestellung und Wiedereröffnen von Checks. <b>Administrator:</b> zusätzlich Benutzerverwaltung.</p>
    ${U.benutzer.map(row).join('')}</div>
    <div class="card"><h2 style="margin-top:0">Neuer Benutzer</h2><div class="place"><div class="g">

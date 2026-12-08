@@ -1290,8 +1290,17 @@ def api_container_add():
 def api_container_del(cid):
     if q1("SELECT 1 AS x FROM container WHERE parent_id=?", (cid,)):
         return jsonify(error="Das Behältnis enthält weitere Behältnisse. Bitte zuerst diese löschen."), 409
-    if q1("SELECT 1 AS x FROM item WHERE container_id=?", (cid,)):
-        return jsonify(error="Das Behältnis enthält Positionen (auch frühere aus erfassten Checks) und kann nicht gelöscht werden. Entfernen Sie zuerst die Artikel."), 409
+    # Nur Positionen, zu denen Check-Daten vorliegen, sperren das Löschen. Entfernte (inaktive) und
+    # ungenutzte Positionen werden mit dem Behältnis gelöscht.
+    used = q1("""SELECT COUNT(DISTINCT c) AS n FROM (
+                   SELECT check_id AS c FROM result WHERE item_id IN (SELECT id FROM item WHERE container_id=?)
+                   UNION SELECT check_id FROM refill WHERE item_id IN (SELECT id FROM item WHERE container_id=?)
+                   UNION SELECT check_id FROM fehler_status WHERE item_id IN (SELECT id FROM item WHERE container_id=?)
+                   UNION SELECT check_id FROM claim WHERE container_id=?)""", (cid, cid, cid, cid))["n"]
+    if used:
+        return jsonify(error="Das Behältnis wird in %d erfassten Check(s) verwendet und kann nicht gelöscht werden. "
+                             "Nehmen Sie stattdessen die Artikel heraus oder löschen Sie zuerst diese Checks." % used), 409
+    ex("DELETE FROM item WHERE container_id=?", (cid,))
     ex("DELETE FROM container WHERE id=?", (cid,))
     return jsonify(ok=True)
 
