@@ -2,6 +2,9 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.20.0 – 2026-12-08
+- Behältnisse per Maus in ein anderes Behältnis verschieben: Am Griff ⠿ ziehen. Am oberen oder unteren Rand einer Zeile wird davor bzw. danach einsortiert (auch in einem anderen Behältnis oder auf der obersten Ebene), in der Mitte einer Zeile wird das Behältnis dort hineingelegt. Ein Wechsel der Ebene wird erst nach Rückfrage „Ja, verschieben“ / „Abbrechen“ ausgeführt (Esc oder Klick daneben bricht ab); reines Sortieren braucht keine Bestätigung. Positionen und Unterfächer wandern mit; ein Verschieben in sich selbst oder ein eigenes Unterfach wird verhindert, die Fahrzeugprüfung bleibt getrennt
+
 ## 0.19.0 – 2026-12-08
 - Behältnis löschen: Entfernte (inaktive) und ungenutzte Positionen blockieren das Löschen nicht mehr und werden mit dem Behältnis gelöscht. Gesperrt bleibt es nur, wenn erfasste Checks darauf verweisen (mit Anzahl in der Meldung); die Rückfrage nennt die Zahl der betroffenen Positionen
 - Tastenkürzel in der Konfiguration (außerhalb von Eingabefeldern): F Fahrzeugprüfung, B Behältnisse, A Artikel, K Kategorien, E Einstellungen, U User (nur Admin); Menüpunkt „Benutzer“ heißt jetzt „User“; die Buchstaben stehen im Menü

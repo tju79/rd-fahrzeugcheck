@@ -34,6 +34,7 @@ EXTRA_CSS = """
 .ptab td,.ptab th{font-size:14px}
 .bh{margin:14px 0 4px;font-size:15px}
 .grip{cursor:grab;color:#8a93a0;padding:0 6px 0 2px;user-select:none;font-size:18px;line-height:1;width:22px;display:inline-block;flex:none}.grip:hover{color:var(--blue)}
+.drop-into{outline:2px solid #2a6df4;outline-offset:-2px;background:#e8f0fe}.dlg-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:grid;place-items:center;z-index:50;padding:16px}.dlg{background:var(--card,#fff);color:var(--ink);border-radius:12px;padding:20px;max-width:460px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.3)}.dlg p{margin:0 0 16px;font-size:17px;line-height:1.4}.dlg .bar{justify-content:flex-end;margin:0;border:0;padding:0;background:none}
 .dragging{opacity:.4}.drop-before{box-shadow:0 -3px 0 #2a6df4}.drop-after{box-shadow:0 3px 0 #2a6df4}tr.drop-before td{box-shadow:inset 0 3px 0 #2a6df4}tr.drop-after td{box-shadow:inset 0 -3px 0 #2a6df4}
 .ptab select,.ptab input{min-height:34px;padding:4px 6px;font-size:14px}.ptab select{min-width:120px}
 main{max-width:1600px!important}
@@ -194,10 +195,10 @@ function vBehaelter(fz){
   const rows=[];const walk=(p,d)=>kids(p).forEach(c=>{rows.push([c,d]);walk(c.id,d+1);});walk(null,0);
   let h=`<div class="split"><div class="pane">`
    +(A.multi?`<label style="margin-top:0">Baureihe</label><select onchange="selT=+this.value;selC=null;render()">${A.templates.map(t=>`<option value="${t.template.id}" ${t.template.id===selT?'selected':''}>${esc(t.template.name)}</option>`).join('')}</select>`:`<div class="muted">Baureihe: <b>${esc(T.template.name)}</b></div>`)
-   +`<div class="muted" style="margin-top:6px">${conts.length} ${W.n}. Anklicken zeigt den Inhalt.</div>
+   +`<div class="muted" style="margin-top:6px">${conts.length} ${W.n}. Anklicken zeigt den Inhalt. Am Griff ⠿ ziehen: an den Rand einer Zeile = sortieren, in die Mitte einer Zeile = dort hinein verschieben.</div>
    <div class="bar"><input id="nc_top" placeholder="${W.neu}" style="flex:1;min-width:160px"><button onclick="addCont(null,${fz?1:0})">+ Anlegen</button></div>
    <div class="list tree">`
-   +(rows.map(([c,d])=>`<div class="li ${selC===c.id?'sel':''}" style="--d:${d}" data-sort="container" data-group="${c.parent_id||0}" data-id="${c.id}" onclick="selC=${c.id};render()"><span class="grip" title="Ziehen zum Sortieren">⠿</span><span class="n">${esc(c.name)}</span>${c.mobil?'<span class="badge b-part">mobil</span>':''}<span class="m">${cnt(c.id)} Pos.</span></div>`).join('')||`<div class="empty">Noch keine ${W.n}. Oben das erste anlegen.</div>`)
+   +(rows.map(([c,d])=>`<div class="li ${selC===c.id?'sel':''}" style="--d:${d}" data-sort="container" data-group="${c.parent_id||0}" data-id="${c.id}" onclick="selC=${c.id};render()"><span class="grip" title="Ziehen: Reihenfolge ändern oder in ein anderes Behältnis verschieben">⠿</span><span class="n">${esc(c.name)}</span>${c.mobil?'<span class="badge b-part">mobil</span>':''}<span class="m">${cnt(c.id)} Pos.</span></div>`).join('')||`<div class="empty">Noch keine ${W.n}. Oben das erste anlegen.</div>`)
    +'</div></div><div class="pane sticky">';
   const c=byId[selC];
   if(!c)h+=`<div class="empty">${W.e} links anklicken.</div>`;
@@ -441,11 +442,18 @@ function typMove(k,d){const o=Object.keys(A.typen),i=o.indexOf(k),j=i+d;if(j<0||
 let DR=null;
 document.addEventListener('mousedown',e=>{const g=e.target.closest&&e.target.closest('.grip');if(g){const r=g.closest('[data-sort]');if(r)r.draggable=true;}});
 document.addEventListener('dragstart',e=>{const r=e.target.closest&&e.target.closest('[data-sort]');if(!r||!r.draggable)return;DR=r;r.classList.add('dragging');e.dataTransfer.effectAllowed='move';try{e.dataTransfer.setData('text/plain',r.dataset.id);}catch(x){}});
-function dropClear(){document.querySelectorAll('.drop-before,.drop-after').forEach(x=>x.classList.remove('drop-before','drop-after'));}
-document.addEventListener('dragover',e=>{if(!DR)return;const t=e.target.closest&&e.target.closest('[data-sort]');if(!t||t===DR||t.dataset.sort!==DR.dataset.sort||t.dataset.group!==DR.dataset.group)return;e.preventDefault();dropClear();const b=t.getBoundingClientRect();t.classList.add(e.clientY>b.top+b.height/2?'drop-after':'drop-before');});
+function dropClear(){document.querySelectorAll('.drop-before,.drop-after,.drop-into').forEach(x=>x.classList.remove('drop-before','drop-after','drop-into'));}
+function isDescOf(tid,did){let x=A.cmap[tid];while(x){if(x.id===did)return true;x=x.parent_id?A.cmap[x.parent_id]:null;}return false;}
+function dropZone(t,e){const b=t.getBoundingClientRect(),y=(e.clientY-b.top)/b.height;return y<.28?'before':y>.72?'after':'into';}
+document.addEventListener('dragover',e=>{if(!DR)return;const t=e.target.closest&&e.target.closest('[data-sort]');if(DR.dataset.sort==='container'&&t&&t!==DR&&t.dataset.sort==='container'){if(isDescOf(+t.dataset.id,+DR.dataset.id))return;e.preventDefault();dropClear();const z=dropZone(t,e);t.classList.add('drop-'+z);return;}if(!t||t===DR||t.dataset.sort!==DR.dataset.sort||t.dataset.group!==DR.dataset.group)return;e.preventDefault();dropClear();const b=t.getBoundingClientRect();t.classList.add(e.clientY>b.top+b.height/2?'drop-after':'drop-before');});
 document.addEventListener('dragend',()=>{if(DR){DR.classList.remove('dragging');DR.draggable=false;}DR=null;dropClear();});
 document.addEventListener('drop',e=>{
   if(!DR)return;const t=e.target.closest&&e.target.closest('[data-sort]');
+  if(DR.dataset.sort==='container'&&t&&t!==DR&&t.dataset.sort==='container'){
+    e.preventDefault();if(isDescOf(+t.dataset.id,+DR.dataset.id))return;
+    const zone=t.classList.contains('drop-into')?'into':t.classList.contains('drop-after')?'after':'before';
+    const did=+DR.dataset.id,tid=+t.dataset.id;DR.classList.remove('dragging');DR.draggable=false;DR=null;dropClear();
+    relocate(did,tid,zone);return;}
   if(!t||t===DR||t.dataset.sort!==DR.dataset.sort||t.dataset.group!==DR.dataset.group)return;e.preventDefault();
   const what=DR.dataset.sort,grp=DR.dataset.group,after=t.classList.contains('drop-after');
   const ids=[...document.querySelectorAll('[data-sort="'+what+'"][data-group="'+grp+'"]')].map(x=>x.dataset.id).filter(x=>x!==DR.dataset.id);
@@ -455,6 +463,27 @@ document.addEventListener('drop',e=>{
   const url=what==='container'?'/api/admin/container-reihenfolge':what==='item'?'/api/admin/item-reihenfolge':'/api/admin/'+(what==='typ'?'fahrzeugtyp':what)+'-reihenfolge';
   wrap(api(url,{order:conv}));
 });
+function askYN(msg,yes){return new Promise(res=>{const bg=document.createElement('div');bg.className='dlg-bg';
+  bg.innerHTML='<div class="dlg" role="dialog" aria-modal="true"><p>'+msg+'</p><div class="bar"><button class="small" id="dl_no">Abbrechen</button><button id="dl_yes">'+(yes||'Ja')+'</button></div></div>';
+  const done=v=>{document.removeEventListener('keydown',kd,true);bg.remove();res(v);};
+  const kd=ev=>{if(ev.key==='Escape'){ev.stopPropagation();done(false);}};
+  document.addEventListener('keydown',kd,true);
+  bg.querySelector('#dl_yes').onclick=()=>done(true);bg.querySelector('#dl_no').onclick=()=>done(false);
+  bg.onclick=ev=>{if(ev.target===bg)done(false);};
+  document.body.appendChild(bg);bg.querySelector('#dl_no').focus();});}
+async function relocate(did,tid,zone){
+  const d=A.cmap[did],t=A.cmap[tid];if(!d||!t)return;
+  let par,before=null;
+  if(zone==='into'){par=t.id;}
+  else{par=t.parent_id||null;
+    const sib=Object.values(A.cmap).filter(c=>c.template_id===t.template_id&&(c.parent_id||null)===par&&c.id!==did).sort((a,b)=>a.sort-b.sort||a.id-b.id);
+    const ix=sib.findIndex(c=>c.id===t.id);before=zone==='before'?t.id:(sib[ix+1]?sib[ix+1].id:null);}
+  if((d.parent_id||null)!==(par||null)){
+    const von=d.parent_id&&A.cmap[d.parent_id]?'„'+esc(A.cmap[d.parent_id].name)+'“':'der obersten Ebene',nach=par?'„'+esc(A.cmap[par].name)+'“':'die oberste Ebene';
+    const ok=await askYN('<b>„'+esc(d.name)+'“</b> von '+von+' nach '+nach+' verschieben?<br><span class="muted" style="font-size:14px">Enthaltene Positionen und Unterfächer wandern mit.</span>','Ja, verschieben');
+    if(!ok)return;}
+  wrap(api('/api/admin/container/'+did+'/verschieben',{parent_id:par,before_id:before}));
+}
 function moveSort(what,id,d){const list=what==='wache'?A.wachen:what==='nachliste'?A.nachlisten:A.kategorien,o=list.map(x=>x.id),i=o.indexOf(id),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];wrap(api('/api/admin/'+what+'-reihenfolge',{order:o}));}
 const wP=(id,p)=>wrap(api('/api/admin/wache/'+id,p,'PATCH'));
 const typP=(k,p)=>wrap(api('/api/admin/fahrzeugtyp/'+k,p,'PATCH'));

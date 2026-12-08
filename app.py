@@ -1329,6 +1329,51 @@ def api_container_order():
     return _reorder_slots("container", ids, lambda r: True)
 
 
+def _cont_top_art(cid):
+    """Art des obersten Behältnisses über cid (Fahrzeugprüfung wird getrennt von den übrigen Behältnissen geführt)."""
+    c = q1("SELECT * FROM container WHERE id=?", (cid,))
+    while c and c["parent_id"]:
+        c = q1("SELECT * FROM container WHERE id=?", (c["parent_id"],))
+    return c["art"] if c else None
+
+
+@app.post("/api/admin/container/<int:cid>/verschieben")
+def api_container_relocate(cid):
+    """Behältnis unter ein anderes Behältnis (oder auf die oberste Ebene) verschieben.
+    JSON: parent_id (null = oberste Ebene), before_id (Geschwister, vor dem eingefügt wird; leer = ans Ende)."""
+    d = request.get_json(force=True)
+    c = q1("SELECT * FROM container WHERE id=?", (cid,))
+    if not c:
+        abort(404)
+    par = d.get("parent_id") or None
+    before = d.get("before_id") or None
+    if par:
+        p = q1("SELECT * FROM container WHERE id=?", (int(par),))
+        if not p or p["template_id"] != c["template_id"]:
+            return jsonify(error="Ungültiges Ziel."), 400
+        x = p
+        while x:  # Ziel darf nicht das Behältnis selbst oder ein Unterfach davon sein
+            if x["id"] == cid:
+                return jsonify(error="Ein Behältnis kann nicht in sich selbst oder in eines seiner Unterfächer verschoben werden."), 400
+            x = q1("SELECT * FROM container WHERE id=?", (x["parent_id"],)) if x["parent_id"] else None
+        if (_cont_top_art(p["id"]) == "Fahrzeugprüfung") != (_cont_top_art(cid) == "Fahrzeugprüfung"):
+            return jsonify(error="Die Fahrzeugprüfung wird getrennt von den übrigen Behältnissen geführt."), 400
+        par = p["id"]
+    elif c["parent_id"] and _cont_top_art(cid) == "Fahrzeugprüfung":
+        return jsonify(error="Prüfpunkte der Fahrzeugprüfung bleiben unter ihrem Bereich."), 400
+    sib = [r["id"] for r in q("SELECT id FROM container WHERE template_id=? AND parent_id IS ? AND id<>? ORDER BY sort, id",
+                              (c["template_id"], par, cid))]
+    if before and int(before) in sib:
+        sib.insert(sib.index(int(before)), cid)
+    else:
+        sib.append(cid)
+    db().execute("UPDATE container SET parent_id=? WHERE id=?", (par, cid))
+    for i, sid in enumerate(sib, 1):
+        db().execute("UPDATE container SET sort=? WHERE id=?", (i, sid))
+    db().commit()
+    return jsonify(ok=True)
+
+
 @app.post("/api/admin/item-reihenfolge")
 def api_item_order():
     ids = request.get_json(force=True).get("order") or []
