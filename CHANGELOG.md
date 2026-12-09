@@ -2,6 +2,10 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.22.0 – 2026-12-09
+- Medizingerät wird nur noch am Artikel eingestellt („Medizingerät: ja/nein“ bei Artikel und beim Anlegen, Filter „Medizingeräte“, Kennzeichnung „Gerät“ in der Liste). Die Markierung an Behältnissen und die Behältnis-Art „Gerät“ aus 0.21.0 entfallen; damit sind auch Geräte wie Druckminderer oder Blutdruckmessgerät möglich, die in einem Behältnis liegen
+- Menüpunkt „Geräte“ (Kürzel G) zeigt die Geräte-Artikel je Baureihe mit ihrem Behältnis und der Prüfart. „+ platzieren“ nimmt ein Gerät in einer Baureihe auf (Behältnis und Soll wählbar, Prüfart und Verfall werden vom bestehenden Ort übernommen); liegt es woanders in einem Behältnis gleichen Namens, lässt sich dieses samt Inhalt kopieren. „+ Gerät anlegen“ legt einen neuen Geräte-Artikel an
+
 ## 0.21.0 – 2026-12-08
 - Behältnis kopieren: Unter „Behältnisse“ gibt es „⧉ Kopieren …“. Das Behältnis wird samt Unterfächern und Positionen in eine wählbare Baureihe unter ein wählbares Behältnis (oder auf die oberste Ebene) kopiert, auch in dieselbe Baureihe (Name mit „(Kopie)“). Die Kopie ist unabhängig vom Original; „Gilt für“ wird auf „alle“ gesetzt, wenn die Ziel-Baureihe den Fahrzeugtyp nicht hat. Prüfbereiche der Fahrzeugprüfung lassen sich nicht kopieren
 - Medizingeräte: Behältnisse lassen sich als „Medizingerät“ markieren. Neuer Menüpunkt „Geräte“ (Kürzel G) mit Übersicht Gerät × Baureihe (mit Fahrzeugtypen): Haken mit Positionszahl und Link zum Behältnis, fehlende Baureihen mit „+ kopieren“; „+ Gerät anlegen“ für neue Geräte. „Baureihe kopieren“ übernimmt die Markierung

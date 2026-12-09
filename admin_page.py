@@ -62,10 +62,10 @@ ADMIN_PAGE = HEAD.replace("</head>", EXTRA_CSS + "</head>") + """
 {% raw %}<script>
 """ + COMMON_JS + """
 let TL={};
-const ARTEN=['Fahrzeugprüfung','Bereich','Schrank','Fach','Staufach','Tasche','Rucksack','Mappe','Modultasche','Gerät'];
+const ARTEN=['Fahrzeugprüfung','Bereich','Schrank','Fach','Staufach','Tasche','Rucksack','Mappe','Modultasche'];
 const PRUEF=['Menge','Vorhanden','Funktion','Datum','Messwert','Gerätecheck'];
 let KATS=[];
-let A=null,tab=(location.hash||'').slice(1)||'typen',q='',fGilt='',fKat='',fVerf=false,fMehr=false,selA=null,selC=null;
+let fGer=false;let A=null,tab=(location.hash||'').slice(1)||'typen',q='',fGilt='',fKat='',fVerf=false,fMehr=false,selA=null,selC=null;
 const NAV=[
  ['Fahrzeuge',[['typen','Fahrzeugtypen'],['liste','Baureihen & Soll-Listen'],['regel','Regelfahrzeuge'],['ersatz','Ersatzfahrzeuge']]],
  ['Soll-Liste (Inhalt)',[['fahrzeugpr','Fahrzeugprüfung'],['behaelter','Behältnisse'],['geraete','Geräte'],['artikel','Artikel']]],
@@ -73,7 +73,7 @@ const NAV=[
  ['Organisation',[['wachen','Rettungswachen']]],
  ['System',[['sys','Einstellungen']].concat(ME.rolle==='admin'?[['benutzer','User']]:[])]];
 const VIEWS={artikel:()=>vArtikel(),behaelter:()=>vBehaelter(false),geraete:()=>vGeraete(),fahrzeugpr:()=>vBehaelter(true),kat:()=>vKat(),nachl:()=>vNachl(),liste:()=>vListe(),regel:()=>{fzMode='regel';return vFz();},ersatz:()=>{fzMode='ersatz';return vFz();},typen:()=>vTypen(),wachen:()=>vWachen(),sys:()=>vSys(),benutzer:()=>vUsers()};
-const cnt=k=>!A?'':({geraete:geraeteListe().length,artikel:Object.keys(A.arts||{}).length,kat:A.kategorien.length,nachl:A.nachlisten.length,liste:A.templates.length,regel:A.rufnamen.length,ersatz:A.kennzeichen.filter(x=>x.ersatz).length,typen:Object.keys(A.typen).length,wachen:A.wachen.length,benutzer:A.users?A.users.benutzer.length:''})[k]||'';
+const cnt=k=>!A?'':({geraete:Object.values(A.arts||{}).filter(a=>a.geraet).length,artikel:Object.keys(A.arts||{}).length,kat:A.kategorien.length,nachl:A.nachlisten.length,liste:A.templates.length,regel:A.rufnamen.length,ersatz:A.kennzeichen.filter(x=>x.ersatz).length,typen:Object.keys(A.typen).length,wachen:A.wachen.length,benutzer:A.users?A.users.benutzer.length:''})[k]||'';
 const KEYS={f:'fahrzeugpr',b:'behaelter',g:'geraete',a:'artikel',k:'kat',e:'sys',u:'benutzer'};
 const keyOf=k=>(Object.entries(KEYS).find(([x,v])=>v===k)||[''])[0];
 document.addEventListener('keydown',ev=>{
@@ -95,7 +95,7 @@ function derive(){
     for(const c of t.containers)A.cmap[c.id]=c;}
   A.multi=A.templates.length>1;A.tname={};A.templates.forEach(t=>A.tname[t.template.id]=t.template.name);
   A.arts={};
-  for(const a of (A.artikel_alle||[]))A.arts[a.id]={id:a.id,name:a.name,kategorie:a.kategorie,bestellnr:a.bestellnr,items:[],types:new Set(),soll:0,verf:false};
+  for(const a of (A.artikel_alle||[]))A.arts[a.id]={id:a.id,name:a.name,geraet:a.geraet?1:0,kategorie:a.kategorie,bestellnr:a.bestellnr,items:[],types:new Set(),soll:0,verf:false};
   for(const t of A.templates)for(const i of t.items){
     const a=A.arts[i.artikel_id]||(A.arts[i.artikel_id]={id:i.artikel_id,name:i.name,kategorie:i.kategorie,bestellnr:i.bestellnr,items:[],types:new Set(),soll:0,verf:false});
     a.items.push(i);a.soll+=i.soll||0;if(i.verfall)a.verf=true;
@@ -125,17 +125,18 @@ function filtered(skip){
     if(skip!=='kat'&&fKat&&a.kategorie!==fKat)return false;
     if(skip!=='verf'&&fVerf&&!a.verf)return false;
     if(skip!=='mehr'&&fMehr&&a.items.length<2)return false;
+    if(skip!=='ger'&&fGer&&!a.geraet)return false;
     return true;}).sort((x,y)=>x.name.localeCompare(y.name,'de'));
 }
 function vArtikel(){
-  const L=filtered(),LG=filtered('gilt'),LK=filtered('kat'),LV=filtered('verf'),LM=filtered('mehr');
+  const L=filtered(),LG=filtered('gilt'),LK=filtered('kat'),LV=filtered('verf'),LM=filtered('mehr'),LD=filtered('ger');
   const chip=(on,lbl,js,cls,n)=>(n===0&&!on)?'':`<span class="chip ${cls||''} ${on?'on':''}" onclick="${js}">${lbl}${n==null?'':' <small>('+n+')</small>'}</span>`;
   let h=`<div class="split"><div class="pane"><div class="bar"><input placeholder="Artikel suchen …" value="${esc(q)}" oninput="q=this.value;keepFocus(this)" id="srch" style="flex:1"><button onclick="newArt=!newArt;render()">${newArt?'Abbrechen':'+ Neuer Artikel'}</button></div>${newArt?newArtForm():''}
    <div class="chipbar">${chip(fGilt==='','Alle',"fGilt='';render()",'',LG.length)}${chip(fGilt==='alle','✔ Auf allen Fahrzeugen',"fGilt='alle';render()",'all',LG.filter(a=>a.alle).length)}${A.types.length>1?A.types.map(t=>chip(fGilt==='nur:'+t,'nur '+(TL[t]||t),"fGilt='nur:"+t+"';render()",'',LG.filter(a=>a.types.size===1&&a.types.has(t)).length)).join(''):''}</div>
-   <div class="chipbar">${chip(fKat==='','Alle Kategorien',"fKat='';render()",'',LK.length)}${KATS.map(k=>chip(fKat===k,k,"fKat='"+k.replace(/'/g,"\\'")+"';render()",'',LK.filter(a=>a.kategorie===k).length)).join('')}${chip(fVerf,'Mit Verfallsdatum',"fVerf=!fVerf;render()",'',LV.filter(a=>a.verf).length)}${chip(fMehr,'An mehreren Orten',"fMehr=!fMehr;render()",'',LM.filter(a=>a.items.length>=2).length)}</div>
+   <div class="chipbar">${chip(fKat==='','Alle Kategorien',"fKat='';render()",'',LK.length)}${KATS.map(k=>chip(fKat===k,k,"fKat='"+k.replace(/'/g,"\\'")+"';render()",'',LK.filter(a=>a.kategorie===k).length)).join('')}${chip(fVerf,'Mit Verfallsdatum',"fVerf=!fVerf;render()",'',LV.filter(a=>a.verf).length)}${chip(fMehr,'An mehreren Orten',"fMehr=!fMehr;render()",'',LM.filter(a=>a.items.length>=2).length)}${chip(fGer,'Medizingeräte',"fGer=!fGer;render()",'',LD.filter(a=>a.geraet).length)}</div>
    <div class="muted">${L.length} Artikel</div><div class="list">`;
   h+=L.map(a=>`<div class="li ${selA===a.id?'sel':''}" onclick="selA=${a.id};render()"><span class="n">${esc(a.name)}</span>`
-    +(a.alle?'<span class="badge b-all">Alle Fahrzeuge</span>':`<span class="badge b-part">${esc(gl(a))}</span>`)
+    +(a.geraet?'<span class="badge b-med">Gerät</span>':'')+(a.alle?'<span class="badge b-all">Alle Fahrzeuge</span>':`<span class="badge b-part">${esc(gl(a))}</span>`)
     +(A.kl[a.kategorie]!==(A.nachlisten[0]||{}).name?`<span class="badge b-med">${esc(a.kategorie)}</span>`:a.kategorie!=='Allgemein'?`<span class="badge b-hyg">${esc(a.kategorie)}</span>`:'')
     +`<span class="m">${a.items.length} Ort${a.items.length===1?'':'e'} · ${a.soll||'–'}×</span></div>`).join('')||'<div class="empty">Keine Treffer.</div>';
   h+='</div></div><div class="pane sticky">'+(A.arts[selA]?aDetail(A.arts[selA]):'<div class="empty">Artikel links anklicken, um alle Orte und Sollmengen zu sehen und zu ändern.</div>')+'</div></div>';
@@ -144,10 +145,11 @@ function vArtikel(){
 let newArt=false;
 function newArtForm(){return `<div class="card" style="margin:8px 0"><h3 style="margin-top:0">Neuer Artikel</h3><div class="grid"><div style="grid-column:1/-1"><label>Name</label><input id="na_n" placeholder="z. B. Einmalhandschuhe M"></div>
   <div><label>Kategorie</label><select id="na_k">${KATS.map(k=>`<option>${esc(k)}</option>`).join('')}</select></div>
-  <div><label>Bestellnummer / PZN</label><input id="na_b"></div></div>
+  <div><label>Bestellnummer / PZN</label><input id="na_b"></div>
+  <div><label>Medizingerät</label><select id="na_g"><option value="0">nein</option><option value="1">ja</option></select></div></div>
   <div class="bar"><button class="pri" onclick="saveArt()">Artikel anlegen</button><span class="muted">Den Ort im Fahrzeug ordnest du danach rechts zu.</span></div></div>`;}
 async function saveArt(){const n=($('#na_n').value||'').trim();if(!n)return alert('Bitte einen Namen angeben.');
-  try{const r=await api('/api/admin/artikel',{name:n,kategorie:$('#na_k').value,bestellnr:$('#na_b').value});
+  try{const r=await api('/api/admin/artikel',{name:n,kategorie:$('#na_k').value,bestellnr:$('#na_b').value,geraet:+$('#na_g').value});
     newArt=false;q='';fGilt='';fKat='';fVerf=false;fMehr=false;selA=r.id;await reload();toast('Artikel angelegt');}catch(e){alert(e.message);}}
 function keepFocus(el){const p=el.selectionStart;render();const n=$('#srch');n.focus();n.setSelectionRange(p,p);}
 function aDetail(a){
@@ -155,7 +157,8 @@ function aDetail(a){
    <div class="muted">Änderungen an Name, Kategorie und Bestellnummer gelten für <b>alle</b> Orte dieses Artikels.</div>
    <div class="grid" style="margin-top:6px"><div><label>Name</label><input value="${esc(a.name)}" onchange="aPatch(${a.id},{name:this.value})"></div>
    <div><label>Kategorie</label><select onchange="aPatch(${a.id},{kategorie:this.value})">${KATS.map(k=>`<option ${k===a.kategorie?'selected':''}>${esc(k)}</option>`).join('')}</select></div>
-   <div><label>Bestellnummer / PZN</label><input value="${esc(a.bestellnr)}" onchange="aPatch(${a.id},{bestellnr:this.value})"></div></div>
+   <div><label>Bestellnummer / PZN</label><input value="${esc(a.bestellnr)}" onchange="aPatch(${a.id},{bestellnr:this.value})"></div>
+   <div><label>Medizingerät</label><select onchange="aPatch(${a.id},{geraet:+this.value})"><option value="0" ${a.geraet?'':'selected'}>nein</option><option value="1" ${a.geraet?'selected':''}>ja (erscheint unter „Geräte“)</option></select></div></div>
    <h3>Orte im Fahrzeug (${a.items.length})</h3>`;
   const pc=i=>`<div class="place"><div class="g"><div class="f2"><label>Behältnis</label>${contSel(i)}</div>
     <div><label>Soll</label><input type="number" min="0" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></div>
@@ -206,8 +209,7 @@ function vBehaelter(fz){
     const items=T.items.filter(i=>i.container_id===c.id),sibs=kids(c.parent_id||null),ix=sibs.findIndex(x=>x.id===c.id);
     h+=`<h2 style="margin-top:0">${esc(c.pfad)}</h2>
      <div class="grid"><div style="grid-column:1/-1"><label>Name</label><input value="${esc(c.name)}" onchange="cPatch(${c.id},{name:this.value})"></div>
-     ${fz?'':`     <div><label>Art</label><select onchange="cPatch(${c.id},{art:this.value})">${ARTEN.filter(a=>a!=='Fahrzeugprüfung'||c.art===a).map(a=>`<option ${a===c.art?'selected':''}>${a}</option>`).join('')}</select></div>
-     <div><label>Medizingerät</label><select onchange="cPatch(${c.id},{geraet:+this.value})"><option value="0" ${c.geraet?'':'selected'}>nein</option><option value="1" ${c.geraet?'selected':''}>ja (erscheint unter „Geräte“)</option></select></div>
+     ${fz?'':`     <div><label>Art</label><select onchange="cPatch(${c.id},{art:this.value})">${ARTEN.concat(ARTEN.includes(c.art)?[]:[c.art]).filter(a=>a!=='Fahrzeugprüfung'||c.art===a).map(a=>`<option ${a===c.art?'selected':''}>${a}</option>`).join('')}</select></div>
      <div><label>Mobil (Tasche/Rucksack/Mappe)</label><select onchange="cPatch(${c.id},{mobil:+this.value})"><option value="0" ${c.mobil?'':'selected'}>nein</option><option value="1" ${c.mobil?'selected':''}>ja</option></select></div>
      <div style="grid-column:1/-1"><label>Standort im Fahrzeug ${c.mobil?'(wird im Check angezeigt)':''}</label><input value="${esc(c.standort)}" placeholder="z. B. Deckenfach" onchange="cPatch(${c.id},{standort:this.value})"></div>`}</div>
      <div class="bar"><button class="small" ${ix<=0?'disabled':''} onclick="moveCont(${c.id},-1)">▲ nach oben</button><button class="small" ${ix>=sibs.length-1?'disabled':''} onclick="moveCont(${c.id},1)">▼ nach unten</button>
@@ -509,26 +511,45 @@ function copyDlg(cid,preT){
       done();selT=+st.value;selC=r.id;toast('Kopiert ('+r.positionen+' Positionen)');await reload();if(tab==='behaelter'||tab==='geraete'){tab=tab;render();}}
     catch(e){alert(e.message);}};
   bg.querySelector('#dl_no').focus();}
-function geraeteListe(){
-  const m={};
-  (A?A.templates:[]).forEach(t=>t.containers.forEach(c=>{if(!c.geraet)return;const k=c.name.trim().toLowerCase();(m[k]=m[k]||{name:c.name.trim(),cells:{}}).cells[t.template.id]=c;}));
-  return Object.values(m).sort((a,b)=>a.name.localeCompare(b.name,'de'));}
 function vGeraete(){
-  const L=geraeteListe(),TT=A.templates;
+  const L=Object.values(A.arts).filter(a=>a.geraet).sort((x,y)=>x.name.localeCompare(y.name,'de')),TT=A.templates;
   const typTxt=t=>t.template.typen.split(',').map(k=>(A.typen_kurz&&A.typen_kurz[k])||k).join(' / ');
-  const nPos=(t,c)=>{const s=subIds(c.id);return t.items.filter(i=>s.has(i.container_id)).length;};
-  let h=`<h2 style="margin-top:0">Geräte</h2><p class="muted">Medizingeräte mit ihrem Inhalt (Prüfpunkte und Verbrauchsmaterial). Ein Gerät ist ein Behältnis mit der Markierung „Medizingerät“. Hier siehst du, in welcher Baureihe es schon angelegt ist; in den übrigen kopierst du es mit einem Klick. Der Inhalt wird danach je Baureihe unter „Behältnisse“ gepflegt.</p>
-   <div class="bar"><input id="ng_name" placeholder="Neues Gerät, z. B. Corpuls3" style="flex:1;min-width:180px"><select id="ng_t">${TT.map(t=>`<option value="${t.template.id}">${esc(t.template.name)}</option>`).join('')}</select><button onclick="addGeraet()">+ Gerät anlegen</button></div>`;
-  if(!L.length)return h+'<div class="empty">Noch keine Geräte. Lege oben eines an oder markiere ein vorhandenes Behältnis unter „Behältnisse“ als Medizingerät.</div>';
+  let h=`<h2 style="margin-top:0">Geräte</h2><p class="muted">Medizingeräte sind Artikel mit der Markierung „Medizingerät“ (unter „Artikel“ je Artikel einstellbar). Hier siehst du, in welcher Baureihe sie liegen. Fehlt ein Gerät, nimmst du es mit „+ platzieren“ auf; liegt es dort in einem eigenen Behältnis mit gleichem Namen, kannst du dieses samt Inhalt kopieren.</p>
+   <div class="bar"><input id="ng_name" placeholder="Neues Gerät, z. B. Corpuls3" style="flex:1;min-width:180px"><select id="ng_k">${KATS.map(k=>`<option>${esc(k)}</option>`).join('')}</select><button onclick="addGeraet()">+ Gerät anlegen</button></div>`;
+  if(!L.length)return h+'<div class="empty">Noch keine Geräte. Lege oben eines an oder stelle unter „Artikel“ bei einem Artikel „Medizingerät: ja“ ein.</div>';
   h+=`<div style="overflow-x:auto"><table class="ptab"><thead><tr><th>Gerät</th>${TT.map(t=>`<th>${esc(t.template.name)}<div class="muted" style="font-weight:400;font-size:12px">${esc(typTxt(t))}</div></th>`).join('')}</tr></thead><tbody>`;
-  for(const d of L){
-    const src=Object.values(d.cells)[0];
-    h+=`<tr><td><b>${esc(d.name)}</b></td>`+TT.map(t=>{const c=d.cells[t.template.id];
-      return c?`<td><a href="#" onclick="selT=${t.template.id};selC=${c.id};go('behaelter');return false">✓ ${nPos(t,c)} Pos.</a>${c.parent_id?`<div class="muted" style="font-size:12px">in ${esc(contPath(A.cmap[c.parent_id]))}</div>`:''}</td>`
-       :`<td><button class="small" onclick="copyDlg(${src.id},${t.template.id})">+ kopieren</button></td>`;}).join('')+'</tr>';}
+  for(const a of L){
+    h+=`<tr><td><b>${esc(a.name)}</b></td>`+TT.map(t=>{const its=a.items.filter(i=>i.template_id===t.template.id);
+      return its.length?`<td>${its.map(i=>{const c=A.cmap[i.container_id];return `<div><a href="#" onclick="selA=${a.id};go('artikel');return false">✓ ${esc(c?c.pfad:'?')}</a> <span class="muted">${i.pruefart}</span></div>`;}).join('')}</td>`
+       :`<td><button class="small" onclick="placeDlg(${a.id},${t.template.id})">+ platzieren</button></td>`;}).join('')+'</tr>';}
   return h+'</tbody></table></div>';}
 function addGeraet(){const n=$('#ng_name').value.trim();if(!n)return alert('Bitte einen Namen angeben.');
-  api('/api/admin/container',{template_id:+$('#ng_t').value,name:n,art:'Gerät',geraet:1}).then(async r=>{selT=+$('#ng_t').value;selC=r.id;toast('Gespeichert');await reload();}).catch(e=>alert(e.message));}
+  api('/api/admin/artikel',{name:n,kategorie:$('#ng_k').value,geraet:1}).then(async()=>{toast('Gespeichert');await reload();}).catch(e=>alert(e.message));}
+function placeDlg(aid,tid){
+  const a=A.arts[aid],t=A.templates.find(x=>x.template.id===tid);if(!a||!t)return;
+  const src=a.items[0],srcC=src?A.cmap[src.container_id]:null;
+  const nm=x=>(x||'').trim().toLowerCase();
+  const own=a.items.map(i=>A.cmap[i.container_id]).find(c=>c&&nm(c.name)===nm(a.name)&&c.template_id!==tid&&nonFz(c));
+  const hasC=t.containers.some(c=>nm(c.name)===nm(a.name));
+  const opts=t.containers.filter(c=>!isFzPr(c)).map(c=>({c,p:contPath(c)})).sort((x,y)=>x.p.localeCompare(y.p,'de'));
+  const bg=document.createElement('div');bg.className='dlg-bg';
+  const pre=(srcC&&opts.find(o=>o.c.name===srcC.name))||opts[0];
+  bg.innerHTML='<div class="dlg" role="dialog" aria-modal="true"><p><b>„'+esc(a.name)+'“</b> in <b>'+esc(t.template.name)+'</b> aufnehmen</p>'
+   +(opts.length?'<label>Behältnis</label><select id="pl_c">'+opts.map(o=>`<option value="${o.c.id}" ${pre&&pre.c.id===o.c.id?'selected':''}>${esc(o.p)}</option>`).join('')+'</select>'
+     +'<label>Soll</label><input id="pl_s" type="number" min="0" value="'+(src&&src.soll!=null?src.soll:'')+'">'
+     :'<p class="muted">In dieser Baureihe gibt es noch keine Behältnisse.</p>')
+   +(own&&!hasC?'<p class="muted" style="font-size:14px;margin:12px 0 0">Tipp: In „'+esc(A.tname[own.template_id])+'“ liegt das Gerät im Behältnis <b>„'+esc(own.name)+'“</b>. Das lässt sich samt Inhalt kopieren.</p>':'')
+   +'<div class="bar" style="margin-top:16px"><button class="small" id="dl_no">Abbrechen</button>'+(own&&!hasC?'<button class="small" id="dl_cp">Behältnis samt Inhalt kopieren …</button>':'')+(opts.length?'<button id="dl_yes">Aufnehmen</button>':'')+'</div></div>';
+  const done=()=>{document.removeEventListener('keydown',kd,true);bg.remove();};
+  const kd=ev=>{if(ev.key==='Escape'){ev.stopPropagation();done();}};
+  document.addEventListener('keydown',kd,true);document.body.appendChild(bg);
+  bg.querySelector('#dl_no').onclick=done;bg.onclick=ev=>{if(ev.target===bg)done();};
+  const cp=bg.querySelector('#dl_cp');if(cp)cp.onclick=()=>{done();copyDlg(own.id,tid);};
+  const yes=bg.querySelector('#dl_yes');if(yes)yes.onclick=async()=>{
+    try{await api('/api/admin/item',{container_id:bg.querySelector('#pl_c').value,name:a.name,soll:bg.querySelector('#pl_s').value,
+      pruefart:src?src.pruefart:undefined,verfall:src?src.verfall:undefined,optional:src?src.optional:undefined});done();toast('Aufgenommen');await reload();}
+    catch(e){alert(e.message);}};
+  bg.querySelector('#dl_no').focus();}
 function moveSort(what,id,d){const list=what==='wache'?A.wachen:what==='nachliste'?A.nachlisten:A.kategorien,o=list.map(x=>x.id),i=o.indexOf(id),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];wrap(api('/api/admin/'+what+'-reihenfolge',{order:o}));}
 const wP=(id,p)=>wrap(api('/api/admin/wache/'+id,p,'PATCH'));
 const typP=(k,p)=>wrap(api('/api/admin/fahrzeugtyp/'+k,p,'PATCH'));

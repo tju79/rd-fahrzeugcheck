@@ -186,7 +186,7 @@ def init_db():
     except sqlite3.OperationalError:
         pass
     try:
-        con.execute("ALTER TABLE container ADD COLUMN geraet INTEGER DEFAULT 0")
+        con.execute("ALTER TABLE artikel ADD COLUMN geraet INTEGER DEFAULT 0")
         con.commit()
     except sqlite3.OperationalError:
         pass
@@ -944,7 +944,7 @@ def api_admin():
                    typen=typen_info()[0], typen_kurz=typen_info()[1], typen_name=typen_info()[3], bauart_name=typen_info()[2],
                    kategorien=q("SELECT k.*, (SELECT COUNT(*) FROM artikel a WHERE a.kategorie=k.name AND (a.id IN (SELECT artikel_id FROM item WHERE aktiv=1) OR a.id NOT IN (SELECT artikel_id FROM item))) AS n FROM kategorie k ORDER BY COALESCE(k.sort, 1000 + k.id), k.id"),
                    nachlisten=[dict(l, n=(q1("SELECT COUNT(*) AS n FROM kategorie WHERE liste=?", (l["name"],)) or {"n": 0})["n"]) for l in nachlisten()],
-                   artikel_alle=q("SELECT id, name, kategorie, bestellnr FROM artikel WHERE " + SICHTBAR),
+                   artikel_alle=q("SELECT id, name, kategorie, bestellnr, geraet FROM artikel WHERE " + SICHTBAR),
                    verfall_vorlauf=int(get_setting("verfall_vorlauf", "1")),
                    verfall_vorlauf_quartal=int(get_setting("verfall_vorlauf_quartal", "3")),
                    smtp=(lambda c: dict(host=c["host"], port=c["port"], sec=c["sec"], user=c["user"], von=c["von"], name=c["name"],
@@ -1249,8 +1249,8 @@ def api_tpl_add():
                     rest.append(c)
                     continue
                 cmap[c["id"]] = db().execute(
-                    "INSERT INTO container(template_id,parent_id,name,art,mobil,standort,sort,geraet) VALUES(?,?,?,?,?,?,?,?)",
-                    (tid, cmap.get(c["parent_id"]), c["name"], c["art"], c["mobil"], c["standort"], c["sort"], c["geraet"] or 0)).lastrowid
+                    "INSERT INTO container(template_id,parent_id,name,art,mobil,standort,sort) VALUES(?,?,?,?,?,?,?)",
+                    (tid, cmap.get(c["parent_id"]), c["name"], c["art"], c["mobil"], c["standort"], c["sort"])).lastrowid
             if len(rest) == len(todo):
                 break
             todo = rest
@@ -1287,8 +1287,8 @@ def api_container_add():
     if par and not q1("SELECT 1 AS x FROM container WHERE id=? AND template_id=?", (par, tid)):
         return jsonify(error="Ungültiges übergeordnetes Behältnis."), 400
     srt = (q1("SELECT MAX(sort) AS m FROM container WHERE template_id=?", (tid,))["m"] or 0) + 1
-    return jsonify(id=ex("INSERT INTO container(template_id,parent_id,name,art,mobil,standort,sort,geraet) VALUES(?,?,?,?,0,'',?,?)",
-                         (tid, par, name, d.get("art") or ("Fach" if par else "Schrank"), srt, 1 if d.get("geraet") else 0)))
+    return jsonify(id=ex("INSERT INTO container(template_id,parent_id,name,art,mobil,standort,sort) VALUES(?,?,?,?,0,'',?)",
+                         (tid, par, name, d.get("art") or ("Fach" if par else "Schrank"), srt)))
 
 
 @app.post("/api/admin/container/<int:cid>/kopieren")
@@ -1320,9 +1320,9 @@ def api_container_copy(cid):
     cmap = {}
     for k in tree:
         cmap[k["id"]] = db().execute(
-            "INSERT INTO container(template_id,parent_id,name,art,mobil,standort,sort,geraet) VALUES(?,?,?,?,?,?,?,?)",
+            "INSERT INTO container(template_id,parent_id,name,art,mobil,standort,sort) VALUES(?,?,?,?,?,?,?)",
             (tid, par if k["id"] == cid else cmap[k["parent_id"]], name if k["id"] == cid else k["name"], k["art"], k["mobil"],
-             k["standort"], srt if k["id"] == cid else k["sort"], k["geraet"] or 0)).lastrowid
+             k["standort"], srt if k["id"] == cid else k["sort"])).lastrowid
     n = 0
     for i in q("SELECT * FROM item WHERE container_id IN (%s) AND aktiv=1 ORDER BY sort" % ",".join("?" * len(cmap)), list(cmap)):
         g = i["gueltig"] if i["gueltig"] in typen else "alle"
@@ -1465,7 +1465,7 @@ def api_tpl(tid):
 @app.patch("/api/admin/container/<int:cid>")
 def api_container(cid):
     d = request.get_json(force=True)
-    for k in ("name", "art", "mobil", "standort", "geraet"):
+    for k in ("name", "art", "mobil", "standort"):
         if k in d:
             ex("UPDATE container SET %s=? WHERE id=?" % k, (d[k], cid))
     return jsonify(ok=True)
@@ -1544,6 +1544,8 @@ def api_artikel(aid):
     for k in ("kategorie", "bestellnr"):
         if k in d:
             ex("UPDATE artikel SET %s=? WHERE id=?" % k, (d[k], aid))
+    if "geraet" in d:
+        ex("UPDATE artikel SET geraet=? WHERE id=?", (1 if d["geraet"] else 0, aid))
     return jsonify(ok=True)
 
 
@@ -1571,11 +1573,11 @@ def api_artikel_add():
         if q1("SELECT 1 AS x FROM item WHERE artikel_id=? AND aktiv=1", (ex_["id"],)):
             return jsonify(error="Einen Artikel „%s“ gibt es schon." % name), 409
         # nur noch in alten Checks vorhanden (Positionen deaktiviert): wieder verwenden
-        ex("UPDATE artikel SET kategorie=?, bestellnr=? WHERE id=?",
-           (kat, (d.get("bestellnr") or "").strip(), ex_["id"]))
+        ex("UPDATE artikel SET kategorie=?, bestellnr=?, geraet=? WHERE id=?",
+           (kat, (d.get("bestellnr") or "").strip(), 1 if d.get("geraet") else 0, ex_["id"]))
         return jsonify(id=ex_["id"])
-    return jsonify(id=ex("INSERT INTO artikel(name, kategorie, bestellnr) VALUES(?,?,?)",
-                         (name, kat, (d.get("bestellnr") or "").strip())))
+    return jsonify(id=ex("INSERT INTO artikel(name, kategorie, bestellnr, geraet) VALUES(?,?,?,?)",
+                         (name, kat, (d.get("bestellnr") or "").strip(), 1 if d.get("geraet") else 0)))
 
 
 @app.delete("/api/admin/artikel/<int:aid>")
