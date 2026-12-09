@@ -2,6 +2,11 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.24.0 – 2026-12-09
+- Geräte-Übersicht je Fahrzeugtyp: Die Spalten zeigen die Typen jeder Baureihe (z. B. KTW und NKTW). Gilt ein Gerät für alle Typen einer Baureihe, steht es über deren ganze Breite; ist es nur für einen Typ vorgesehen, zeigt die Übersicht es nur dort, beim anderen Typ steht „+ platzieren“
+- „Gilt für“ jetzt auch am Behältnis (Behältnisse, bei Baureihen mit mehreren Typen): setzt alle Positionen im Behältnis samt Unterfächern auf einmal auf alle Typen oder nur einen (z. B. Corpuls3 nur N-KTW); bei uneinheitlichen Positionen steht „gemischt“ und es kommt eine Rückfrage. Neue Positionen übernehmen die Einschränkung, wenn alle bisherigen Positionen im Behältnis gleich eingestellt sind
+- „+ platzieren“ hat die Auswahl „Gilt für“ (alle Typen oder nur ein Typ) und schlägt den Typ der angeklickten Spalte vor
+
 ## 0.23.0 – 2026-12-09
 - Seiten-Icon: rotes Symbol mit Klemmbrett und Haken als Favicon (SVG, mit PNG-Reserve) und als Icon für den Startbildschirm von Tablets (Apple-Touch-Icon); auch auf der Anmeldeseite, dazu Browserfarbe Rot auf Mobilgeräten
 

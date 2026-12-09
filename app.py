@@ -1407,6 +1407,27 @@ def _cont_top_art(cid):
     return c["art"] if c else None
 
 
+@app.post("/api/admin/container/<int:cid>/gilt")
+def api_container_gilt(cid):
+    """Alle aktiven Positionen im Behältnis samt Unterfächern auf einen Fahrzeugtyp (oder alle) setzen."""
+    c = q1("SELECT * FROM container WHERE id=?", (cid,))
+    if not c:
+        abort(404)
+    typen = q1("SELECT typen FROM template WHERE id=?", (c["template_id"],))["typen"].split(",")
+    g = (request.get_json(force=True).get("gueltig") or "alle")
+    if g != "alle" and g not in typen:
+        return jsonify(error="Unbekannter Fahrzeugtyp."), 400
+    ids, todo = [cid], [cid]
+    while todo:
+        kids = [r["id"] for r in q("SELECT id FROM container WHERE parent_id IN (%s)" % ",".join("?" * len(todo)), todo)]
+        ids += kids
+        todo = kids
+    n = db().execute("UPDATE item SET gueltig=? WHERE aktiv=1 AND container_id IN (%s)" % ",".join("?" * len(ids)),
+                     [g] + ids).rowcount
+    db().commit()
+    return jsonify(ok=True, positionen=n)
+
+
 @app.post("/api/admin/container/<int:cid>/verschieben")
 def api_container_relocate(cid):
     """Behältnis unter ein anderes Behältnis (oder auf die oberste Ebene) verschieben.
@@ -1535,10 +1556,15 @@ def api_item_add():
     tid = q1("SELECT template_id FROM container WHERE id=?", (d["container_id"],))["template_id"]
     srt = (q1("SELECT MAX(sort) AS m FROM item WHERE template_id=?", (tid,))["m"] or 0) + 1
     pruef = d.get("pruefart") if d.get("pruefart") in ("Menge", "Vorhanden", "Funktion", "Messwert", "Gerätecheck", "Datum") else "Menge"
+    typen = q1("SELECT typen FROM template WHERE id=?", (tid,))["typen"].split(",")
+    gilt = d.get("gueltig") if d.get("gueltig") in typen + ["alle"] else None
+    if gilt is None:  # ohne Angabe: gelten alle bisherigen Positionen im Behältnis nur für einen Typ, gilt das auch hier
+        vorh = {r["gueltig"] for r in q("SELECT gueltig FROM item WHERE container_id=? AND aktiv=1", (d["container_id"],))}
+        gilt = vorh.pop() if len(vorh) == 1 and next(iter(vorh)) in typen else "alle"
     iid = ex("INSERT INTO item(template_id,container_id,artikel_id,soll,soll_art,pruefart,verfall,gueltig,sort,optional)"
              " VALUES(?,?,?,?,?,?,?,?,?,?)",
              (tid, d["container_id"], find_artikel(name, d.get("kategorie")),
-              int(d["soll"]) if str(d.get("soll", "")).isdigit() else None, "genau", pruef, 1 if d.get("verfall") else 0, "alle", srt,
+              int(d["soll"]) if str(d.get("soll", "")).isdigit() else None, "genau", pruef, 1 if d.get("verfall") else 0, gilt, srt,
               1 if d.get("optional") else 0))
     return jsonify(id=iid)
 

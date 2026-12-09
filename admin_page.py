@@ -210,6 +210,7 @@ function vBehaelter(fz){
     h+=`<h2 style="margin-top:0">${esc(c.pfad)}</h2>
      <div class="grid"><div style="grid-column:1/-1"><label>Name</label><input value="${esc(c.name)}" onchange="cPatch(${c.id},{name:this.value})"></div>
      ${fz?'':`     <div><label>Art</label><select onchange="cPatch(${c.id},{art:this.value})">${ARTEN.concat(ARTEN.includes(c.art)?[]:[c.art]).filter(a=>a!=='Fahrzeugprüfung'||c.art===a).map(a=>`<option ${a===c.art?'selected':''}>${a}</option>`).join('')}</select></div>
+     ${giltCont(c,T)}
      <div><label>Mobil (Tasche/Rucksack/Mappe)</label><select onchange="cPatch(${c.id},{mobil:+this.value})"><option value="0" ${c.mobil?'':'selected'}>nein</option><option value="1" ${c.mobil?'selected':''}>ja</option></select></div>
      <div style="grid-column:1/-1"><label>Standort im Fahrzeug ${c.mobil?'(wird im Check angezeigt)':''}</label><input value="${esc(c.standort)}" placeholder="z. B. Deckenfach" onchange="cPatch(${c.id},{standort:this.value})"></div>`}</div>
      <div class="bar"><button class="small" ${ix<=0?'disabled':''} onclick="moveCont(${c.id},-1)">▲ nach oben</button><button class="small" ${ix>=sibs.length-1?'disabled':''} onclick="moveCont(${c.id},1)">▼ nach unten</button>
@@ -513,19 +514,25 @@ function copyDlg(cid,preT){
   bg.querySelector('#dl_no').focus();}
 function vGeraete(){
   const L=Object.values(A.arts).filter(a=>a.geraet).sort((x,y)=>x.name.localeCompare(y.name,'de')),TT=A.templates;
-  const typTxt=t=>t.template.typen.split(',').map(k=>(A.typen_kurz&&A.typen_kurz[k])||k).join(' / ');
-  let h=`<h2 style="margin-top:0">Geräte</h2><p class="muted">Medizingeräte sind Artikel mit der Markierung „Medizingerät“ (unter „Artikel“ je Artikel einstellbar). Hier siehst du, in welcher Baureihe sie liegen. Fehlt ein Gerät, nimmst du es mit „+ platzieren“ auf; liegt es dort in einem eigenen Behältnis mit gleichem Namen, kannst du dieses samt Inhalt kopieren.</p>
+  const tys=t=>t.template.typen.split(',');
+  let h=`<h2 style="margin-top:0">Geräte</h2><p class="muted">Medizingeräte sind Artikel mit der Markierung „Medizingerät“ (unter „Artikel“ je Artikel einstellbar). Die Spalten zeigen die Fahrzeugtypen je Baureihe; gilt ein Gerät für alle Typen einer Baureihe, steht es über deren ganze Breite. Fehlt ein Gerät, nimmst du es mit „+ platzieren“ auf (auch nur für einen Typ); liegt es woanders in einem eigenen Behältnis mit gleichem Namen, kannst du dieses samt Inhalt kopieren.</p>
    <div class="bar"><input id="ng_name" placeholder="Neues Gerät, z. B. Corpuls3" style="flex:1;min-width:180px"><select id="ng_k">${KATS.map(k=>`<option>${esc(k)}</option>`).join('')}</select><button onclick="addGeraet()">+ Gerät anlegen</button></div>`;
   if(!L.length)return h+'<div class="empty">Noch keine Geräte. Lege oben eines an oder stelle unter „Artikel“ bei einem Artikel „Medizingerät: ja“ ein.</div>';
-  h+=`<div style="overflow-x:auto"><table class="ptab"><thead><tr><th>Gerät</th>${TT.map(t=>`<th>${esc(t.template.name)}<div class="muted" style="font-weight:400;font-size:12px">${esc(typTxt(t))}</div></th>`).join('')}</tr></thead><tbody>`;
+  h+=`<div style="overflow-x:auto"><table class="ptab"><thead><tr><th rowspan="2">Gerät</th>${TT.map(t=>`<th colspan="${tys(t).length}" style="border-left:1px solid var(--line)">${esc(t.template.name)}</th>`).join('')}</tr><tr>${TT.map(t=>tys(t).map((ty,k)=>`<th class="muted" style="font-weight:400;${k===0?'border-left:1px solid var(--line)':''}">${esc(TL[ty]||ty)}</th>`).join('')).join('')}</tr></thead><tbody>`;
   for(const a of L){
-    h+=`<tr><td><b>${esc(a.name)}</b></td>`+TT.map(t=>{const its=a.items.filter(i=>i.template_id===t.template.id);
-      return its.length?`<td>${its.map(i=>{const c=A.cmap[i.container_id];return `<div><a href="#" onclick="selA=${a.id};go('artikel');return false">✓ ${esc(c?c.pfad:'?')}</a> <span class="muted">${i.pruefart}</span></div>`;}).join('')}</td>`
-       :`<td><button class="small" onclick="placeDlg(${a.id},${t.template.id})">+ platzieren</button></td>`;}).join('')+'</tr>';}
+    h+=`<tr><td><b>${esc(a.name)}</b></td>`;
+    for(const t of TT){
+      const ty=tys(t),per=ty.map(x=>a.items.filter(i=>i.template_id===t.template.id&&typesOf(i).includes(x)));
+      const same=per.every(p=>p.map(i=>i.id).join()===per[0].map(i=>i.id).join());
+      const cell=(its,span,typ)=>`<td colspan="${span}" style="border-left:1px solid var(--line)">`+(its.length?its.map(i=>{const c=A.cmap[i.container_id];return `<div><a href="#" onclick="selA=${a.id};go('artikel');return false">✓ ${esc(c?c.pfad:'?')}</a> <span class="muted">${i.pruefart}</span></div>`;}).join('')
+        :`<button class="small" onclick="placeDlg(${a.id},${t.template.id},${typ?`'${typ}'`:'null'})">+ platzieren</button>`)+'</td>';
+      if(same)h+=cell(per[0],ty.length,null);
+      else ty.forEach((x,k)=>{h+=cell(per[k],1,x);});}
+    h+='</tr>';}
   return h+'</tbody></table></div>';}
 function addGeraet(){const n=$('#ng_name').value.trim();if(!n)return alert('Bitte einen Namen angeben.');
   api('/api/admin/artikel',{name:n,kategorie:$('#ng_k').value,geraet:1}).then(async()=>{toast('Gespeichert');await reload();}).catch(e=>alert(e.message));}
-function placeDlg(aid,tid){
+function placeDlg(aid,tid,typ){
   const a=A.arts[aid],t=A.templates.find(x=>x.template.id===tid);if(!a||!t)return;
   const src=a.items[0],srcC=src?A.cmap[src.container_id]:null;
   const nm=x=>(x||'').trim().toLowerCase();
@@ -537,6 +544,7 @@ function placeDlg(aid,tid){
   bg.innerHTML='<div class="dlg" role="dialog" aria-modal="true"><p><b>„'+esc(a.name)+'“</b> in <b>'+esc(t.template.name)+'</b> aufnehmen</p>'
    +(opts.length?'<label>Behältnis</label><select id="pl_c">'+opts.map(o=>`<option value="${o.c.id}" ${pre&&pre.c.id===o.c.id?'selected':''}>${esc(o.p)}</option>`).join('')+'</select>'
      +'<label>Soll</label><input id="pl_s" type="number" min="0" value="'+(src&&src.soll!=null?src.soll:'')+'">'
+     +(t.template.typen.split(',').length>1?'<label>Gilt für</label><select id="pl_g"><option value="alle">alle ('+t.template.typen.split(',').map(x=>TL[x]||x).join(' + ')+')</option>'+t.template.typen.split(',').map(x=>`<option value="${x}" ${x===typ?'selected':''}>nur ${esc(TL[x]||x)}</option>`).join('')+'</select>':'')
      :'<p class="muted">In dieser Baureihe gibt es noch keine Behältnisse.</p>')
    +(own&&!hasC?'<p class="muted" style="font-size:14px;margin:12px 0 0">Tipp: In „'+esc(A.tname[own.template_id])+'“ liegt das Gerät im Behältnis <b>„'+esc(own.name)+'“</b>. Das lässt sich samt Inhalt kopieren.</p>':'')
    +'<div class="bar" style="margin-top:16px"><button class="small" id="dl_no">Abbrechen</button>'+(own&&!hasC?'<button class="small" id="dl_cp">Behältnis samt Inhalt kopieren …</button>':'')+(opts.length?'<button id="dl_yes">Aufnehmen</button>':'')+'</div></div>';
@@ -547,9 +555,20 @@ function placeDlg(aid,tid){
   const cp=bg.querySelector('#dl_cp');if(cp)cp.onclick=()=>{done();copyDlg(own.id,tid);};
   const yes=bg.querySelector('#dl_yes');if(yes)yes.onclick=async()=>{
     try{await api('/api/admin/item',{container_id:bg.querySelector('#pl_c').value,name:a.name,soll:bg.querySelector('#pl_s').value,
-      pruefart:src?src.pruefart:undefined,verfall:src?src.verfall:undefined,optional:src?src.optional:undefined});done();toast('Aufgenommen');await reload();}
+      pruefart:src?src.pruefart:undefined,verfall:src?src.verfall:undefined,optional:src?src.optional:undefined,gueltig:bg.querySelector('#pl_g')?bg.querySelector('#pl_g').value:undefined});done();toast('Aufgenommen');await reload();}
     catch(e){alert(e.message);}};
   bg.querySelector('#dl_no').focus();}
+function giltCont(c,T){
+  const ty=T.template.typen.split(',');if(ty.length<2)return '';
+  const s=subIds(c.id),its=T.items.filter(i=>s.has(i.container_id));
+  const set=new Set(its.map(i=>i.gueltig)),cur=set.size===1?[...set][0]:(set.size?'gemischt':'alle');
+  return `<div style="grid-column:1/-1"><label>Gilt für (alle Positionen in diesem Behältnis${its.length?', '+its.length:''})</label><select onchange="setGiltCont(${c.id},this.value)">
+    <option value="alle" ${cur==='alle'?'selected':''}>alle (${ty.map(x=>TL[x]||x).join(' + ')})</option>${ty.map(x=>`<option value="${x}" ${cur===x?'selected':''}>nur ${esc(TL[x]||x)}</option>`).join('')}${cur==='gemischt'?'<option value="gemischt" selected disabled>gemischt (je Position eingestellt)</option>':''}</select></div>`;}
+async function setGiltCont(cid,v){
+  const T=A.templates.find(t=>t.template.id===A.cmap[cid].template_id),s=subIds(cid),its=T.items.filter(i=>s.has(i.container_id));
+  const mixed=new Set(its.map(i=>i.gueltig)).size>1;
+  if(mixed&&!await askYN('Die Positionen in <b>„'+esc(A.cmap[cid].name)+'“</b> sind unterschiedlich eingestellt. Alle '+its.length+' Positionen (inkl. Unterfächer) auf <b>'+(v==='alle'?'alle Typen':'nur '+esc(TL[v]||v))+'</b> setzen?','Ja, setzen')){render();return;}
+  wrap(api('/api/admin/container/'+cid+'/gilt',{gueltig:v}));}
 function moveSort(what,id,d){const list=what==='wache'?A.wachen:what==='nachliste'?A.nachlisten:A.kategorien,o=list.map(x=>x.id),i=o.indexOf(id),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];wrap(api('/api/admin/'+what+'-reihenfolge',{order:o}));}
 const wP=(id,p)=>wrap(api('/api/admin/wache/'+id,p,'PATCH'));
 const typP=(k,p)=>wrap(api('/api/admin/fahrzeugtyp/'+k,p,'PATCH'));
