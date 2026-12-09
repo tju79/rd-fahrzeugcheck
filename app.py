@@ -5,6 +5,7 @@ import sqlite3
 from flask import Flask, abort, g, jsonify, redirect, render_template_string, request
 
 import auth
+import icons
 import mailer
 import seed
 import version
@@ -303,6 +304,26 @@ def need_of(item, res):
 
 
 # ------------------------------------------------------------------ Seiten
+
+@app.get("/favicon.svg")
+def favicon_svg():
+    return app.response_class(icons.SVG, mimetype="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/favicon.ico")
+def favicon_ico():
+    return app.response_class(icons.P32, mimetype="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/apple-touch-icon.png")
+def favicon_apple():
+    return app.response_class(icons.P180, mimetype="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
+
+@app.get("/icon-192.png")
+def favicon_192():
+    return app.response_class(icons.P192, mimetype="image/png", headers={"Cache-Control": "public, max-age=86400"})
+
 
 @app.route("/version")
 def version_page():

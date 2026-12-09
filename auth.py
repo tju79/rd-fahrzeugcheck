@@ -18,7 +18,7 @@ FAILS = {}  # (ip, user) -> (Anzahl, gesperrt_bis)
 MAX_FAILS, LOCK_SEC = 5, 300
 
 LOGIN_PAGE = """<!doctype html><html lang="de"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Anmeldung – Fahrzeugcheck</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Anmeldung – Fahrzeugcheck</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#c8102e">
 <style>
 :root{--bg:#f4f5f7;--card:#fff;--ink:#1b1f24;--mut:#5f6b7a;--line:#d9dee5;--red:#c8102e;--bad:#b3261e}
 @media(prefers-color-scheme:dark){:root{--bg:#15181c;--card:#1f2428;--ink:#eceff3;--mut:#9aa6b4;--line:#333b44}}
@@ -118,7 +118,7 @@ def register(app, q, q1, ex, db, get_setting, set_setting):
     @app.before_request
     def gate():
         p = request.path
-        if p in ("/login", "/login/microsoft", "/login/microsoft/callback", "/healthz", "/version") or p.startswith("/static"):
+        if p in ("/login", "/login/microsoft", "/login/microsoft/callback", "/healthz", "/version", "/favicon.svg", "/favicon.ico", "/apple-touch-icon.png", "/icon-192.png") or p.startswith("/static"):
             return None
         u = current()
         api = p.startswith("/api/")

@@ -2,6 +2,9 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.23.0 – 2026-12-09
+- Seiten-Icon: rotes Symbol mit Klemmbrett und Haken als Favicon (SVG, mit PNG-Reserve) und als Icon für den Startbildschirm von Tablets (Apple-Touch-Icon); auch auf der Anmeldeseite, dazu Browserfarbe Rot auf Mobilgeräten
+
 ## 0.22.0 – 2026-12-09
 - Medizingerät wird nur noch am Artikel eingestellt („Medizingerät: ja/nein“ bei Artikel und beim Anlegen, Filter „Medizingeräte“, Kennzeichnung „Gerät“ in der Liste). Die Markierung an Behältnissen und die Behältnis-Art „Gerät“ aus 0.21.0 entfallen; damit sind auch Geräte wie Druckminderer oder Blutdruckmessgerät möglich, die in einem Behältnis liegen
 - Menüpunkt „Geräte“ (Kürzel G) zeigt die Geräte-Artikel je Baureihe mit ihrem Behältnis und der Prüfart. „+ platzieren“ nimmt ein Gerät in einer Baureihe auf (Behältnis und Soll wählbar, Prüfart und Verfall werden vom bestehenden Ort übernommen); liegt es woanders in einem Behältnis gleichen Namens, lässt sich dieses samt Inhalt kopieren. „+ Gerät anlegen“ legt einen neuen Geräte-Artikel an

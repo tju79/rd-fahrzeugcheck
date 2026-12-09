@@ -48,7 +48,7 @@ footer.ver{max-width:1100px;margin:0 auto;padding:14px;font-size:13px;color:var(
 """
 
 HEAD = """<!doctype html><html lang="de"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>Fahrzeugcheck Rettungsdienst</title>""" + CSS + """</head><body>
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Fahrzeugcheck Rettungsdienst</title><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="icon" href="/favicon.ico" sizes="32x32" type="image/png"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#c8102e">""" + CSS + """</head><body>
 <script>window.ME={{ me|tojson }};</script>
 <header class="top"><a href="/">Fahrzeugcheck</a><a href="/archiv">Archiv</a><a href="/fehler">Fehler</a>{% if me.rolle in ('leitung','admin') %}<a href="/bestellung">Bestellung</a><a href="/admin">Konfiguration</a>{% endif %}<span class="sp"></span><span id="who" class="muted" style="color:#fff"></span></header><main>
 """
