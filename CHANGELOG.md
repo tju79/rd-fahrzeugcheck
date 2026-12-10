@@ -2,6 +2,9 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.26.2 – 2026-12-10
+- „Doppelte entfernen“ vergleicht jetzt ohne Beachtung von Groß-/Kleinschreibung und überzähligen Leerzeichen und zeigt danach an, welche Prüfpunkte der Baureihen stehen geblieben sind und warum (nicht in der gemeinsamen Liste bzw. dort nur für anderen Typ)
+
 ## 0.26.1 – 2026-12-10
 - Prüfpunkte der Fahrzeugprüfung werden automatisch auf die Prüfart „Funktion“ ohne Soll-Wert umgestellt (vorher „Menge“ mit „0×“ im Check). Betrifft nur bestehende Punkte ohne Verfall; alte Checks bleiben unverändert
 

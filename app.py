@@ -1660,24 +1660,35 @@ def api_fz_uebernehmen():
     return jsonify(ok=True, neu=neu)
 
 
+def _norm(x):
+    return " ".join((x or "").split()).casefold()
+
+
 @app.post("/api/admin/fahrzeugpruefung/bereinigen")
 def api_fz_bereinigen():
-    """Entfernt aus allen Baureihen die Prüfpunkte, die die gemeinsame Liste bereits abdeckt, und danach leere Prüfbereiche."""
+    """Entfernt aus allen Baureihen die Prüfpunkte, die die gemeinsame Liste bereits abdeckt, und danach leere Prüfbereiche.
+    Verglichen wird nach Pfad (Namen) und Artikelname, ohne Groß-/Kleinschreibung und überzählige Leerzeichen."""
     gid = gem_id()
-    weg = 0
-    for t in q("SELECT id FROM template WHERE COALESCE(gemeinsam,0)=0"):
+    gem = {}
+    for gi in q("SELECT i.container_id, i.gueltig, a.name FROM item i JOIN artikel a ON a.id=i.artikel_id WHERE i.template_id=? AND i.aktiv=1", (gid,)):
+        pfad = tuple(_norm(x) for x in _cpath(gi["container_id"]))
+        gem.setdefault((pfad, _norm(gi["name"])), set()).add(gi["gueltig"])
+    alle = set(TYP_DEFAULT)
+    weg, bleiben = 0, []
+    for t in q("SELECT id, typen FROM template WHERE COALESCE(gemeinsam,0)=0"):
+        typen = set(t["typen"].split(","))
         for c in _fz_conts(t["id"]):
-            gc = _gem_path_id(gid, _cpath(c["id"]))
-            if not gc:
-                continue
-            for i in q("SELECT * FROM item WHERE container_id=? AND aktiv=1", (c["id"],)):
-                cond = "gueltig='alle'" if i["gueltig"] == "alle" else "gueltig IN ('alle',?)"
-                par = () if i["gueltig"] == "alle" else (i["gueltig"],)
-                if q1("SELECT 1 AS x FROM item WHERE container_id=? AND artikel_id=? AND aktiv=1 AND " + cond, (gc, i["artikel_id"]) + par):
+            pfad = tuple(_norm(x) for x in _cpath(c["id"]))
+            for i in q("SELECT i.*, a.name FROM item i JOIN artikel a ON a.id=i.artikel_id WHERE i.container_id=? AND i.aktiv=1", (c["id"],)):
+                g = gem.get((pfad, _norm(i["name"])))
+                need = typen if i["gueltig"] == "alle" else {i["gueltig"]}
+                if g and ("alle" in g or need <= g):
                     _item_weg(i["id"])
                     weg += 1
+                else:
+                    bleiben.append(" › ".join(_cpath(c["id"])) + " › " + i["name"] + ("" if g else " (nicht in gemeinsamer Liste)") + ("" if not g else " (gilt dort für anderen Typ)"))
         _leere_fz_conts(t["id"])
-    return jsonify(ok=True, entfernt=weg)
+    return jsonify(ok=True, entfernt=weg, bleiben=bleiben)
 
 
 def _gem_path_id(gid, path):
