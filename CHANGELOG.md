@@ -2,6 +2,9 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.26.1 – 2026-12-10
+- Prüfpunkte der Fahrzeugprüfung werden automatisch auf die Prüfart „Funktion“ ohne Soll-Wert umgestellt (vorher „Menge“ mit „0×“ im Check). Betrifft nur bestehende Punkte ohne Verfall; alte Checks bleiben unverändert
+
 ## 0.26.0 – 2026-12-10
 - Gemeinsame Fahrzeugprüfung: Prüfpunkte, die für alle Fahrzeuge gleich sind (Blinker, Warnlicht, Blaulicht …), werden nur noch einmal unter „Fahrzeugprüfung“ → „Für alle Baureihen (gemeinsam)“ gepflegt; „Gilt für“ schränkt bei Bedarf auf einen Fahrzeugtyp ein. Die Baureihen enthalten nur noch Besonderheiten. Im Check erscheint beides zusammen
 - Neue Prüfpunkte haben automatisch die Prüfart „Funktion“ und brauchen keinen Soll-Wert. Prüfpunkte lassen sich direkt in der Liste umbenennen

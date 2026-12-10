@@ -190,6 +190,12 @@ def init_db():
     con.execute("UPDATE item SET verfall=1, pruefart='Menge' WHERE pruefart='Datum'")
     con.execute("UPDATE item SET optional=0 WHERE optional=1")
     con.commit()
+    # Prüfpunkte der Fahrzeugprüfung sind Funktionsprüfungen (keine Menge, kein Soll, kein Nachfüllen)
+    fz = {r[0] for r in con.execute("WITH RECURSIVE t(id) AS (SELECT id FROM container WHERE parent_id IS NULL AND art='Fahrzeugprüfung' "
+                                    "UNION SELECT c.id FROM container c JOIN t ON c.parent_id=t.id) SELECT id FROM t")}
+    if fz:
+        con.execute("UPDATE item SET pruefart='Funktion', soll=NULL WHERE pruefart='Menge' AND verfall=0 AND container_id IN (%s)" % ",".join(map(str, fz)))
+        con.commit()
     try:
         con.execute("ALTER TABLE template ADD COLUMN gemeinsam INTEGER DEFAULT 0")
         con.commit()
