@@ -2,6 +2,9 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.26.3 – 2026-12-10
+- Fahrzeugprüfung: Prüfpunkte lassen sich jetzt direkt in der Liste löschen (Knopf ✕ mit Rückfrage). Bereits erfasste Checks bleiben erhalten
+
 ## 0.26.2 – 2026-12-10
 - „Doppelte entfernen“ vergleicht jetzt ohne Beachtung von Groß-/Kleinschreibung und überzähligen Leerzeichen und zeigt danach an, welche Prüfpunkte der Baureihen stehen geblieben sind und warum (nicht in der gemeinsamen Liste bzw. dort nur für anderen Typ)
 
