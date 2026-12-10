@@ -32,6 +32,7 @@ button.small{min-height:34px;padding:4px 10px;font-size:15px}
 .name{font-weight:600}.hint{font-size:14px;color:var(--mut)}
 .acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;justify-content:flex-end}
 .acts input{width:150px}
+.acts input[type=date]:required:invalid{border-color:#c8102e;box-shadow:0 0 0 1px #c8102e}
 .panel{grid-column:1/-1;border-top:1px dashed var(--line);padding-top:10px;display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}
 .chips{display:flex;gap:8px;flex-wrap:wrap;grid-column:1/-1}
 .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:13px;font-weight:700}
@@ -144,7 +145,7 @@ function row(it){
   const cls='row'+(st==='ok'?' ok':st==='na'?' na':st?' bad':'');
   const d=draft[it.id]||{};
   let inl='';
-  if(it.verfall)inl+=`<input type="date" id="vd${it.id}" value="${esc(r&&r.verfall_datum||'')}" title="Verfallsdatum (kürzestes)" ${closed?'disabled':''}>`;
+  if(it.verfall)inl+=`<input type="date" id="vd${it.id}" value="${esc(r&&r.verfall_datum||'')}" title="Verfallsdatum (Pflicht, kürzestes)" ${closed?'disabled':'required'}>`;
   if(it.pruefart==='Messwert')inl+=`<input id="mw${it.id}" placeholder="Wert (bar …)" value="${esc(r&&r.messwert||'')}" ${closed?'disabled':''}>`;
   let badge='';
   if(st&&st!=='ok')badge=`<span class="badge ${st==='na'?'b-warn':'b-bad'}">${ST[st]}${r.ist!=null&&st==='zu_wenig'?' ('+r.ist+')':''}</span> `;
@@ -153,7 +154,6 @@ function row(it){
   h+=`<div class="acts">${inl}`;
   if(!closed){
     h+=`<button class="good" onclick="quickOk(${it.id})">✔ OK</button><button class="${st&&st!=='ok'&&st!=='na'?'bad':''}" onclick="toggle(${it.id})">Mangel</button>`;
-    if(it.optional)h+=`<button class="small" onclick="save(${it.id},{status:'na'})">nicht vorhanden</button>`;
   }
   h+='</div>';
   if(o&&!closed){
@@ -203,7 +203,7 @@ async function save(id,p){
   try{const r=await api('/api/check/'+ID+'/result',p);S.results[id]=r.result;open[id]=false;delete draft[id];await loadM();
     if(p.status==='ok'&&r.result.status==='abgelaufen')toast('Verfallsdatum zu nah: als „abgelaufen“ erfasst');render();}catch(e){alert(e.message);}
 }
-function quickOk(id){save(id,{status:'ok',verfall_datum:(($('#vd'+id)||{}).value||''),messwert:(($('#mw'+id)||{}).value||'')});}
+function quickOk(id){const dv=$('#vd'+id);if(dv&&!dv.value){dv.focus();toast('Bitte zuerst das Verfallsdatum eintragen.');return;}save(id,{status:'ok',verfall_datum:(($('#vd'+id)||{}).value||''),messwert:(($('#mw'+id)||{}).value||'')});}
 function saveMangel(id){
   const r=S.results[id]||{},cs=(draft[id]&&draft[id].status)||(r.status&&r.status!=='ok'&&r.status!=='na'?r.status:'fehlt');
   save(id,{status:cs,ist:(($('#is'+id)||{}).value||''),verfall_datum:(($('#pv'+id)||{}).value||''),bemerkung:(($('#bm'+id)||{}).value||'')});

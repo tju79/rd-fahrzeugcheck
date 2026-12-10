@@ -2,6 +2,10 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.25.0 – 2026-12-10
+- Verfallsdatum ist Pflicht, wenn die Position den Haken „Verfall“ hat: „OK“ speichert erst mit eingetragenem Datum (leeres Feld rot markiert, Hinweis und Fokus ins Feld; zusätzlich Prüfung auf dem Server). Bei Mangel (Fehlt, Zu wenig, Defekt, Abgelaufen) bleibt das Datum freiwillig. Liegt das Datum innerhalb der Verfallsgrenze, wird die Position wie bisher als „abgelaufen“ erfasst und kommt auf die Nachfüll- und Bestellliste
+- Prüfart „Datum“ und Haken „Optional“ entfallen (ohne eigene Funktion bzw. ohne Einsatz). Bestehende Positionen mit Prüfart „Datum“ werden automatisch auf „Menge“ mit gesetztem Verfall umgestellt, als „Optional“ markierte Positionen sind künftig normale Pflichtpositionen; der Knopf „nicht vorhanden“ im Check entfällt. Alte Checks bleiben unverändert
+
 ## 0.24.0 – 2026-12-09
 - Geräte-Übersicht je Fahrzeugtyp: Die Spalten zeigen die Typen jeder Baureihe (z. B. KTW und NKTW). Gilt ein Gerät für alle Typen einer Baureihe, steht es über deren ganze Breite; ist es nur für einen Typ vorgesehen, zeigt die Übersicht es nur dort, beim anderen Typ steht „+ platzieren“
 - „Gilt für“ jetzt auch am Behältnis (Behältnisse, bei Baureihen mit mehreren Typen): setzt alle Positionen im Behältnis samt Unterfächern auf einmal auf alle Typen oder nur einen (z. B. Corpuls3 nur N-KTW); bei uneinheitlichen Positionen steht „gemischt“ und es kommt eine Rückfrage. Neue Positionen übernehmen die Einschränkung, wenn alle bisherigen Positionen im Behältnis gleich eingestellt sind

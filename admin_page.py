@@ -63,7 +63,7 @@ ADMIN_PAGE = HEAD.replace("</head>", EXTRA_CSS + "</head>") + """
 """ + COMMON_JS + """
 let TL={};
 const ARTEN=['Fahrzeugprüfung','Bereich','Schrank','Fach','Staufach','Tasche','Rucksack','Mappe','Modultasche'];
-const PRUEF=['Menge','Vorhanden','Funktion','Datum','Messwert','Gerätecheck'];
+const PRUEF=['Menge','Vorhanden','Funktion','Messwert','Gerätecheck'];
 let KATS=[];
 let fGer=false;let A=null,tab=(location.hash||'').slice(1)||'typen',q='',fGilt='',fKat='',fVerf=false,fMehr=false,selA=null,selC=null;
 const NAV=[
@@ -164,7 +164,7 @@ function aDetail(a){
     <div><label>Soll</label><input type="number" min="0" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></div>
     <div><label>Gilt für</label>${giltSel(i)}</div>
     <div><label>Prüfart</label><select onchange="iPatch(${i.id},{pruefart:this.value})">${PRUEF.map(p=>`<option ${p===i.pruefart?'selected':''}>${p}</option>`).join('')}</select></div>
-    <div class="ck"><label><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})">Verfall</label><label><input type="checkbox" ${i.optional?'checked':''} onchange="iPatch(${i.id},{optional:this.checked?1:0})">Optional</label><button class="small" title="Nur diesen Ort entfernen" onclick="iDel(${i.id})">✕ entfernen</button></div></div>
+    <div class="ck"><label><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})">Verfall</label><button class="small" title="Nur diesen Ort entfernen" onclick="iDel(${i.id})">✕ entfernen</button></div></div>
     ${i.hinweis?`<div class="hint" style="margin-top:6px">Hinweis: ${esc(i.hinweis)}</div>`:''}</div>`;
   const miss=A.templates.filter(t=>!a.items.some(i=>i.template_id===t.template.id));
   h+=A.templates.map(t=>{const tid=t.template.id,its=a.items.filter(i=>i.template_id===tid),ty=t.template.typen.split(',').map(x=>TL[x]||x).join(' + ');
@@ -434,7 +434,7 @@ async function applyAll(aid){
       if(a.items.some(i=>i.template_id===t.template.id))continue;
       const cs=t.containers.filter(c=>!isFzPr(c));
       let m=cs.filter(c=>c.pfad===sc.pfad);if(m.length!==1)m=cs.filter(c=>c.name===sc.name);
-      if(m.length===1){await api('/api/admin/item',{container_id:m[0].id,name:a.name,soll:src.soll,pruefart:src.pruefart,verfall:src.verfall,optional:src.optional});ok.push(t.template.name);}
+      if(m.length===1){await api('/api/admin/item',{container_id:m[0].id,name:a.name,soll:src.soll,pruefart:src.pruefart,verfall:src.verfall});ok.push(t.template.name);}
       else miss.push(t.template.name);}
   }catch(e){alert(e.message);}
   await reload();
@@ -555,7 +555,7 @@ function placeDlg(aid,tid,typ){
   const cp=bg.querySelector('#dl_cp');if(cp)cp.onclick=()=>{done();copyDlg(own.id,tid);};
   const yes=bg.querySelector('#dl_yes');if(yes)yes.onclick=async()=>{
     try{await api('/api/admin/item',{container_id:bg.querySelector('#pl_c').value,name:a.name,soll:bg.querySelector('#pl_s').value,
-      pruefart:src?src.pruefart:undefined,verfall:src?src.verfall:undefined,optional:src?src.optional:undefined,gueltig:bg.querySelector('#pl_g')?bg.querySelector('#pl_g').value:undefined});done();toast('Aufgenommen');await reload();}
+      pruefart:src?src.pruefart:undefined,verfall:src?src.verfall:undefined,gueltig:bg.querySelector('#pl_g')?bg.querySelector('#pl_g').value:undefined});done();toast('Aufgenommen');await reload();}
     catch(e){alert(e.message);}};
   bg.querySelector('#dl_no').focus();}
 function giltCont(c,T){

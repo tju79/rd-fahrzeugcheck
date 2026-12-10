@@ -186,6 +186,10 @@ def init_db():
         con.commit()
     except sqlite3.OperationalError:
         pass
+    # Prüfart „Datum“ und „Optional“ entfallen: Datum wird über „Verfall“ erfasst, jede Position ist Pflicht
+    con.execute("UPDATE item SET verfall=1, pruefart='Menge' WHERE pruefart='Datum'")
+    con.execute("UPDATE item SET optional=0 WHERE optional=1")
+    con.commit()
     try:
         con.execute("ALTER TABLE artikel ADD COLUMN geraet INTEGER DEFAULT 0")
         con.commit()
@@ -518,6 +522,8 @@ def api_result(cid):
     if not item:
         abort(404)
     vd = (d.get("verfall_datum") or "").strip()
+    if status == "ok" and item["verfall"] and not vd:
+        return jsonify(error="Bitte das Verfallsdatum eintragen (kürzestes Datum der vorhandenen Packungen)."), 400
     if vd:
         try:
             dt = datetime.date.fromisoformat(vd)
@@ -1555,7 +1561,7 @@ def api_item_add():
         return jsonify(error="Artikel und Behältnis sind Pflicht."), 400
     tid = q1("SELECT template_id FROM container WHERE id=?", (d["container_id"],))["template_id"]
     srt = (q1("SELECT MAX(sort) AS m FROM item WHERE template_id=?", (tid,))["m"] or 0) + 1
-    pruef = d.get("pruefart") if d.get("pruefart") in ("Menge", "Vorhanden", "Funktion", "Messwert", "Gerätecheck", "Datum") else "Menge"
+    pruef = d.get("pruefart") if d.get("pruefart") in ("Menge", "Vorhanden", "Funktion", "Messwert", "Gerätecheck") else "Menge"
     typen = q1("SELECT typen FROM template WHERE id=?", (tid,))["typen"].split(",")
     gilt = d.get("gueltig") if d.get("gueltig") in typen + ["alle"] else None
     if gilt is None:  # ohne Angabe: gelten alle bisherigen Positionen im Behältnis nur für einen Typ, gilt das auch hier
