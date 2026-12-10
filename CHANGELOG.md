@@ -2,6 +2,12 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.26.0 – 2026-12-10
+- Gemeinsame Fahrzeugprüfung: Prüfpunkte, die für alle Fahrzeuge gleich sind (Blinker, Warnlicht, Blaulicht …), werden nur noch einmal unter „Fahrzeugprüfung“ → „Für alle Baureihen (gemeinsam)“ gepflegt; „Gilt für“ schränkt bei Bedarf auf einen Fahrzeugtyp ein. Die Baureihen enthalten nur noch Besonderheiten. Im Check erscheint beides zusammen
+- Neue Prüfpunkte haben automatisch die Prüfart „Funktion“ und brauchen keinen Soll-Wert. Prüfpunkte lassen sich direkt in der Liste umbenennen
+- Prüfpunkte der Fahrzeugprüfung erscheinen nicht mehr in der Artikelliste
+- Bestehende Daten: „In gemeinsame Liste übernehmen“ (je Baureihe) kopiert die Fahrzeugprüfung einer Baureihe in die gemeinsame Liste, „Doppelte entfernen“ löscht danach aus den Baureihen alles, was dort schon steht. Bereits erfasste Checks bleiben unverändert
+
 ## 0.25.0 – 2026-12-10
 - Verfallsdatum ist Pflicht, wenn die Position den Haken „Verfall“ hat: „OK“ speichert erst mit eingetragenem Datum (leeres Feld rot markiert, Hinweis und Fokus ins Feld; zusätzlich Prüfung auf dem Server). Bei Mangel (Fehlt, Zu wenig, Defekt, Abgelaufen) bleibt das Datum freiwillig. Liegt das Datum innerhalb der Verfallsgrenze, wird die Position wie bisher als „abgelaufen“ erfasst und kommt auf die Nachfüll- und Bestellliste
 - Prüfart „Datum“ und Haken „Optional“ entfallen (ohne eigene Funktion bzw. ohne Einsatz). Bestehende Positionen mit Prüfart „Datum“ werden automatisch auf „Menge“ mit gesetztem Verfall umgestellt, als „Optional“ markierte Positionen sind künftig normale Pflichtpositionen; der Knopf „nicht vorhanden“ im Check entfällt. Alte Checks bleiben unverändert

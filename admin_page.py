@@ -91,16 +91,21 @@ function derive(){
   TL=A.typen_kurz;
   KATS=A.kategorien.map(k=>k.name);A.kl={};A.kategorien.forEach(k=>A.kl[k.name]=k.liste);
   A.cmap={};A.tpl={};A.types=[];
-  for(const t of A.templates){A.tpl[t.template.id]=t.template;for(const ty of t.template.typen.split(','))if(!A.types.includes(ty))A.types.push(ty);
+  A.allT=A.templates;A.gemT=A.allT.find(t=>t.template.gemeinsam);A.templates=A.allT.filter(t=>!t.template.gemeinsam);
+  for(const t of A.allT){A.tpl[t.template.id]=t.template;if(!t.template.gemeinsam)for(const ty of t.template.typen.split(','))if(!A.types.includes(ty))A.types.push(ty);
     for(const c of t.containers)A.cmap[c.id]=c;}
   A.multi=A.templates.length>1;A.tname={};A.templates.forEach(t=>A.tname[t.template.id]=t.template.name);
   A.arts={};
   for(const a of (A.artikel_alle||[]))A.arts[a.id]={id:a.id,name:a.name,geraet:a.geraet?1:0,kategorie:a.kategorie,bestellnr:a.bestellnr,items:[],types:new Set(),soll:0,verf:false};
+  const fzA=new Set();
   for(const t of A.templates)for(const i of t.items){
+    if(!nonFz(A.cmap[i.container_id])){fzA.add(i.artikel_id);continue;}
     const a=A.arts[i.artikel_id]||(A.arts[i.artikel_id]={id:i.artikel_id,name:i.name,kategorie:i.kategorie,bestellnr:i.bestellnr,items:[],types:new Set(),soll:0,verf:false});
     a.items.push(i);a.soll+=i.soll||0;if(i.verfall)a.verf=true;
     for(const ty of typesOf(i))a.types.add(ty);
   }
+  for(const t of A.allT)for(const i of t.items)if(!nonFz(A.cmap[i.container_id]))fzA.add(i.artikel_id);
+  for(const id of fzA)if(A.arts[id]&&!A.arts[id].items.length)delete A.arts[id];
   for(const a of Object.values(A.arts)){a.tpls=new Set(a.items.map(i=>i.template_id));a.alle=A.types.every(t=>a.types.has(t))&&A.templates.every(t=>a.tpls.has(t.template.id));}
 }
 function typesOf(i){const t=A.tpl[i.template_id];return i.gueltig==='alle'?t.typen.split(','):[i.gueltig];}
@@ -186,9 +191,10 @@ function giltSel(i){const t=A.tpl[i.template_id],ty=t.typen.split(',');
 let selT=null;
 function vBehaelter(fz){
   const W=fz?{n:'Prüfbereiche',e:'Prüfbereich',neu:'Neuer Prüfbereich (oberste Ebene), z. B. Beleuchtung',art:'Fahrzeugprüfung'}:{n:'Behältnisse',e:'Behältnis',neu:'Neues Behältnis (oberste Ebene), z. B. Schrank links',art:null};
-  if(!A.templates.length)return '<div class="card empty">Noch keine Baureihe angelegt. Bitte zuerst unter „Baureihen & Soll-Listen“ eine Baureihe anlegen.</div>';
-  if(!A.tpl[selT])selT=A.templates[0].template.id;
-  const T=A.templates.find(t=>t.template.id===selT),all=T.containers,top0={};all.forEach(c=>top0[c.id]=c);
+  if(!fz&&!A.templates.length)return '<div class="card empty">Noch keine Baureihe angelegt. Bitte zuerst unter „Baureihen & Soll-Listen“ eine Baureihe anlegen.</div>';
+  const TS=fz&&A.gemT?[A.gemT].concat(A.templates):A.templates;
+  if(!TS.some(t=>t.template.id===selT))selT=TS[0].template.id;
+  const T=TS.find(t=>t.template.id===selT),isG=!!T.template.gemeinsam,all=T.containers,top0={};all.forEach(c=>top0[c.id]=c);
   const topArt=c=>{while(c.parent_id&&top0[c.parent_id])c=top0[c.parent_id];return c.art;};
   const conts=all.filter(c=>(topArt(c)==='Fahrzeugprüfung')===fz),byId={};conts.forEach(c=>byId[c.id]=c);
   if(selC&&!byId[selC])selC=null;
@@ -197,7 +203,8 @@ function vBehaelter(fz){
   const cnt=id=>{const k=sub(id);return T.items.filter(i=>k.has(i.container_id)).length;};
   const rows=[];const walk=(p,d)=>kids(p).forEach(c=>{rows.push([c,d]);walk(c.id,d+1);});walk(null,0);
   let h=`<div class="split"><div class="pane">`
-   +(A.multi?`<label style="margin-top:0">Baureihe</label><select onchange="selT=+this.value;selC=null;render()">${A.templates.map(t=>`<option value="${t.template.id}" ${t.template.id===selT?'selected':''}>${esc(t.template.name)}</option>`).join('')}</select>`:`<div class="muted">Baureihe: <b>${esc(T.template.name)}</b></div>`)
+   +(TS.length>1?`<label style="margin-top:0">${fz?'Prüfliste für':'Baureihe'}</label><select onchange="selT=+this.value;selC=null;render()">${TS.map(t=>`<option value="${t.template.id}" ${t.template.id===selT?'selected':''}>${t.template.gemeinsam?'Für alle Baureihen (gemeinsam)':esc(t.template.name)}</option>`).join('')}</select>`:`<div class="muted">Baureihe: <b>${esc(T.template.name)}</b></div>`)
+   +(fz?`<div class="muted" style="margin-top:6px">${isG?'Diese Prüfpunkte gelten für <b>alle Baureihen</b> und werden nur hier gepflegt. „Gilt für“ schränkt auf einen Fahrzeugtyp ein.':'Hier nur <b>Besonderheiten dieser Baureihe</b>. Alles, was für alle Fahrzeuge gleich ist, steht unter „Für alle Baureihen“.'}</div><div class="bar">${isG?'':`<button class="small" onclick="fzUebernehmen(${T.template.id})">⇪ In gemeinsame Liste übernehmen</button>`}<button class="small" onclick="fzBereinigen()">Doppelte entfernen</button></div>`:'')
    +`<div class="muted" style="margin-top:6px">${conts.length} ${W.n}. Anklicken zeigt den Inhalt. Am Griff ⠿ ziehen: an den Rand einer Zeile = sortieren, in die Mitte einer Zeile = dort hinein verschieben.</div>
    <div class="bar"><input id="nc_top" placeholder="${W.neu}" style="flex:1;min-width:160px"><button onclick="addCont(null,${fz?1:0})">+ Anlegen</button></div>
    <div class="list tree">`
@@ -217,11 +224,15 @@ function vBehaelter(fz){
       <input id="nc_sub" placeholder="${fz?'Unterpunkt anlegen, z. B. Beleuchtung':'Unterfach anlegen, z. B. Fach 1'}" style="flex:1;min-width:140px"><button onclick="addCont(${c.id})">${fz?'+ Unterpunkt':'+ Unterfach'}</button><button class="small" onclick="delCont(${c.id})">✕ ${W.e} löschen</button>${fz?'':`<button class="small" onclick="copyDlg(${c.id})">⧉ Kopieren …</button>`}</div>
      <h3>${fz?'Prüfpunkte':'Direkt enthaltene Artikel'} (${items.length})</h3>`;
     h+=items.length?'<div style="overflow:auto;max-height:46vh"><table class="ptab"><tr><th>'+(fz?'Prüfpunkt':'Artikel')+'</th><th>Soll</th><th>Gilt für</th><th>Verfall</th></tr>'+items.map(i=>{const a=A.arts[i.artikel_id];
-      return `<tr data-sort="item" data-group="${c.id}" data-id="${i.id}"><td><span class="grip" title="Ziehen zum Sortieren">⠿</span><a href="#" onclick="selA=${i.artikel_id};go('artikel');return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}</td>${fz?`<td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td><td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td>`:`<td>${i.soll==null?'–':i.soll}</td><td>${giltTxt(i)}</td><td>${i.verfall?'✔':''}</td>`}</tr>`;}).join('')+'</table></div>':`<div class="muted">${kids(c.id).length?(fz?'':'Dieses Behältnis enthält selbst keine Artikel, nur Unterfächer.'):(fz?'Noch keine Prüfpunkte hinterlegt.':'Noch keine Artikel hinterlegt.')}</div>`;
+      return `<tr data-sort="item" data-group="${c.id}" data-id="${i.id}"><td><span class="grip" title="Ziehen zum Sortieren">⠿</span>${fz?`<input value="${esc(i.name)}" style="width:calc(100% - 28px)" onchange="iPatch(${i.id},{name:this.value})">`:`<a href="#" onclick="selA=${i.artikel_id};go('artikel');return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}`}</td>${fz?`<td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td><td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td>`:`<td>${i.soll==null?'–':i.soll}</td><td>${giltTxt(i)}</td><td>${i.verfall?'✔':''}</td>`}</tr>`;}).join('')+'</table></div>':`<div class="muted">${kids(c.id).length?(fz?'':'Dieses Behältnis enthält selbst keine Artikel, nur Unterfächer.'):(fz?'Noch keine Prüfpunkte hinterlegt.':'Noch keine Artikel hinterlegt.')}</div>`;
     h+=fz?`<div class="bar"><b>Neu:</b><input id="nn" placeholder="Prüfpunkt, z. B. Ölstand" style="max-width:240px"><input id="ns" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addToC(${c.id})">Hinzufügen</button></div>`:`<div class="bar"><span class="muted">Artikel werden nur unter „Artikel“ gepflegt (Soll, Gilt für, Verfall, Prüfart) und dort diesem Behältnis zugeordnet. Hier siehst du, was drin ist.</span><button class="small" onclick="go('artikel')">→ Zu den Artikeln</button></div>`;
   }
   return h+'</div></div>';
 }
+async function fzUebernehmen(tid){if(!await askYN('Fahrzeugprüfung dieser Baureihe in die gemeinsame Liste übernehmen?<br><span class="muted" style="font-size:14px">Vorhandene Punkte werden nicht doppelt angelegt. Die Punkte der Baureihe bleiben zunächst bestehen; danach „Doppelte entfernen“ drücken.</span>','Ja, übernehmen'))return;
+  try{const r=await api('/api/admin/fahrzeugpruefung/uebernehmen',{template_id:tid});toast(r.neu+' Prüfpunkt(e) übernommen');selT=A.gemT.template.id;selC=null;await reload();}catch(e){alert(e.message);}}
+async function fzBereinigen(){if(!await askYN('In allen Baureihen die Prüfpunkte entfernen, die schon in der gemeinsamen Liste stehen?<br><span class="muted" style="font-size:14px">Bereits erfasste Checks bleiben unverändert.</span>','Ja, entfernen'))return;
+  try{const r=await api('/api/admin/fahrzeugpruefung/bereinigen',{});toast(r.entfernt+' doppelte(r) Prüfpunkt(e) entfernt');selC=null;await reload();}catch(e){alert(e.message);}}
 function addCont(parent,fz){const el=$(parent?'#nc_sub':'#nc_top'),n=el.value.trim();if(!n)return alert('Bitte einen Namen angeben.');
   api('/api/admin/container',{template_id:selT,parent_id:parent,name:n,art:(!parent&&fz)?'Fahrzeugprüfung':undefined}).then(async r=>{selC=r.id;toast('Gespeichert');await reload();}).catch(e=>alert(e.message));}
 const moveCont=(id,d)=>wrap(api('/api/admin/container/'+id+'/move',{dir:d}));

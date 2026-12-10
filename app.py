@@ -191,6 +191,11 @@ def init_db():
     con.execute("UPDATE item SET optional=0 WHERE optional=1")
     con.commit()
     try:
+        con.execute("ALTER TABLE template ADD COLUMN gemeinsam INTEGER DEFAULT 0")
+        con.commit()
+    except sqlite3.OperationalError:
+        pass
+    try:
         con.execute("ALTER TABLE artikel ADD COLUMN geraet INTEGER DEFAULT 0")
         con.commit()
     except sqlite3.OperationalError:
@@ -259,15 +264,32 @@ def get_check(cid):
     return c
 
 
+def gem_id():
+    """Gemeinsame Soll-Liste (Fahrzeugprüfung für alle Baureihen). Wird bei Bedarf angelegt, die Typen bleiben aktuell."""
+    typen = ",".join(TYP_DEFAULT)
+    r = q1("SELECT id, typen FROM template WHERE gemeinsam=1")
+    if not r:
+        return ex("INSERT INTO template(name,typen,version,freigabe_von,freigabe_datum,hinweis,gemeinsam) VALUES(?,?,?,?,?,?,1)",
+                  ("Für alle Baureihen (gemeinsam)", typen, "", "", "", "Gemeinsame Fahrzeugprüfung aller Baureihen."))
+    if r["typen"] != typen:
+        ex("UPDATE template SET typen=? WHERE id=?", (typen, r["id"]))
+    return r["id"]
+
+
 def check_items(c):
-    """Aktive Positionen, die für den Fahrzeugtyp des Checks gelten."""
+    """Aktive Positionen, die für den Fahrzeugtyp des Checks gelten (Baureihe plus gemeinsame Fahrzeugprüfung)."""
     rows = q("SELECT i.*, a.name, a.kategorie FROM item i JOIN artikel a ON a.id=i.artikel_id "
-             "WHERE i.template_id=? AND i.aktiv=1 ORDER BY i.sort", (c["template_id"],))
+             "WHERE i.template_id IN (?,?) AND i.aktiv=1 ORDER BY i.sort", (c["template_id"], gem_id()))
     return [r for r in rows if r["gueltig"] in ("alle", c["typ"])]
 
 
-def container_map(tid):
-    return {r["id"]: r for r in q("SELECT * FROM container WHERE template_id=? ORDER BY sort", (tid,))}
+def container_map(tid, mit_gem=True):
+    m = {}
+    g = gem_id() if mit_gem else None
+    if g and g != tid:
+        m.update({r["id"]: r for r in q("SELECT * FROM container WHERE template_id=? ORDER BY sort", (g,))})
+    m.update({r["id"]: r for r in q("SELECT * FROM container WHERE template_id=? ORDER BY sort", (tid,))})
+    return m
 
 
 CHECK_ARTEN = {"monat": "Monatscheck", "quartal": "Quartalscheck"}
@@ -449,8 +471,8 @@ def api_stamm():
     add_mitarbeiter(checks)
     return jsonify(typen=typen_info()[0], typen_kurz=typen_info()[1], wachen=q("SELECT * FROM wache ORDER BY CASE WHEN sort IS NULL THEN 1 ELSE 0 END, sort, name"),
                    rufnamen=q("SELECT * FROM rufname WHERE aktiv=1 ORDER BY name"), kennzeichen=q("SELECT * FROM kennzeichen WHERE aktiv=1 ORDER BY ersatz, kz"), bauart=BAUART,
-                   baureihen=q("SELECT id, name, typen FROM template ORDER BY name"),
-                   verfuegbar=[t for tpl in q("SELECT typen FROM template") for t in tpl["typen"].split(",")],
+                   baureihen=q("SELECT id, name, typen FROM template WHERE COALESCE(gemeinsam,0)=0 ORDER BY name"),
+                   verfuegbar=[t for tpl in q("SELECT typen FROM template WHERE COALESCE(gemeinsam,0)=0") for t in tpl["typen"].split(",")],
                    checks=checks)
 
 
@@ -464,7 +486,7 @@ def api_check_new():
         return jsonify(error="Rufname, Kennzeichen und Rettungswache sind Pflicht."), 400
     if kzr["bauart"] != BAUART.get(typ):
         return jsonify(error="Das Kennzeichen passt nicht zum Fahrzeugtyp."), 400
-    tpls = [t for t in q("SELECT * FROM template ORDER BY name") if typ in t["typen"].split(",")]
+    tpls = [t for t in q("SELECT * FROM template WHERE COALESCE(gemeinsam,0)=0 ORDER BY name") if typ in t["typen"].split(",")]
     tpl = next((t for t in tpls if t["id"] == kzr["template_id"]), None)
     if not tpl and len(tpls) == 1:
         tpl = tpls[0]
@@ -472,7 +494,7 @@ def api_check_new():
         if not tpls:
             return jsonify(error="Für diesen Fahrzeugtyp ist noch keine Soll-Liste hinterlegt."), 400
         return jsonify(error="Dem Kennzeichen %s ist noch keine Baureihe zugeordnet (Konfiguration › Fahrzeuge)." % kzr["kz"]), 400
-    n_pos = sum(1 for r in q("SELECT gueltig FROM item WHERE template_id=? AND aktiv=1", (tpl["id"],))
+    n_pos = sum(1 for r in q("SELECT gueltig FROM item WHERE template_id IN (?,?) AND aktiv=1", (tpl["id"], gem_id()))
                 if r["gueltig"] in ("alle", typ))
     if not n_pos:
         return jsonify(error="Die Soll-Liste der Baureihe „%s“ enthält für diesen Fahrzeugtyp noch keine Artikel. "
@@ -518,7 +540,7 @@ def api_result(cid):
     status = d.get("status")
     if status not in STATUS:
         return jsonify(error="Unbekannter Status"), 400
-    item = q1("SELECT * FROM item WHERE id=? AND template_id=?", (d.get("item_id"), c["template_id"]))
+    item = q1("SELECT * FROM item WHERE id=? AND template_id IN (?,?)", (d.get("item_id"), c["template_id"], gem_id()))
     if not item:
         abort(404)
     vd = (d.get("verfall_datum") or "").strip()
@@ -750,7 +772,7 @@ def protokoll_pdf(cid):
     claims = {r["container_id"]: r for r in q("SELECT * FROM claim WHERE check_id=?", (cid,))}
     items = check_items(c)
     have = {i["id"] for i in items}
-    for e in q("SELECT i.*, a.name, a.kategorie FROM item i JOIN artikel a ON a.id=i.artikel_id WHERE i.template_id=? AND i.aktiv=0", (c["template_id"],)):
+    for e in q("SELECT i.*, a.name, a.kategorie FROM item i JOIN artikel a ON a.id=i.artikel_id WHERE i.template_id IN (?,?) AND i.aktiv=0", (c["template_id"], gem_id())):
         if e["id"] in results and e["id"] not in have:
             e["inaktiv"] = True
             items.append(e)
@@ -957,10 +979,11 @@ def api_fehler_qm():
 
 @app.get("/api/admin")
 def api_admin():
+    gem_id()
     tpl = q("SELECT * FROM template")
     out = []
     for t in tpl:
-        cmap = container_map(t["id"])
+        cmap = container_map(t["id"], False)
         items = q("SELECT i.*, a.name, a.kategorie, a.bestellnr FROM item i JOIN artikel a ON a.id=i.artikel_id "
                   "WHERE i.template_id=? AND i.aktiv=1 ORDER BY i.sort", (t["id"],))
         conts = [dict(c, pfad=" › ".join(path_of(cmap, c["id"]))) for c in cmap.values()]
@@ -1293,6 +1316,8 @@ def api_tpl_add():
 
 @app.delete("/api/admin/template/<int:tid>")
 def api_tpl_del(tid):
+    if q1("SELECT 1 AS x FROM template WHERE id=? AND gemeinsam=1", (tid,)):
+        return jsonify(error="Die gemeinsame Fahrzeugprüfung kann nicht gelöscht werden."), 400
     if q1("SELECT 1 AS x FROM chk WHERE template_id=?", (tid,)):
         return jsonify(error="Mit dieser Baureihe wurden bereits Checks erfasst. Sie kann nicht gelöscht werden."), 409
     for t in ("item", "container"):
@@ -1561,7 +1586,8 @@ def api_item_add():
         return jsonify(error="Artikel und Behältnis sind Pflicht."), 400
     tid = q1("SELECT template_id FROM container WHERE id=?", (d["container_id"],))["template_id"]
     srt = (q1("SELECT MAX(sort) AS m FROM item WHERE template_id=?", (tid,))["m"] or 0) + 1
-    pruef = d.get("pruefart") if d.get("pruefart") in ("Menge", "Vorhanden", "Funktion", "Messwert", "Gerätecheck") else "Menge"
+    pruef = d.get("pruefart") if d.get("pruefart") in ("Menge", "Vorhanden", "Funktion", "Messwert", "Gerätecheck") else (
+        "Funktion" if _cont_top_art(d["container_id"]) == "Fahrzeugprüfung" else "Menge")
     typen = q1("SELECT typen FROM template WHERE id=?", (tid,))["typen"].split(",")
     gilt = d.get("gueltig") if d.get("gueltig") in typen + ["alle"] else None
     if gilt is None:  # ohne Angabe: gelten alle bisherigen Positionen im Behältnis nur für einen Typ, gilt das auch hier
@@ -1573,6 +1599,113 @@ def api_item_add():
               int(d["soll"]) if str(d.get("soll", "")).isdigit() else None, "genau", pruef, 1 if d.get("verfall") else 0, gilt, srt,
               1 if d.get("optional") else 0))
     return jsonify(id=iid)
+
+
+def _cpath(cid):
+    p = []
+    c = q1("SELECT * FROM container WHERE id=?", (cid,))
+    while c:
+        p.append(c["name"])
+        c = q1("SELECT * FROM container WHERE id=?", (c["parent_id"],)) if c["parent_id"] else None
+    return tuple(reversed(p))
+
+
+def _gem_container(gid, path):
+    """Behältnis der gemeinsamen Liste zu einem Namenspfad; fehlende Ebenen werden angelegt."""
+    par = None
+    for i, name in enumerate(path):
+        r = q1("SELECT id FROM container WHERE template_id=? AND parent_id IS ? AND name=?", (gid, par, name))
+        if r:
+            par = r["id"]
+            continue
+        srt = (q1("SELECT MAX(sort) AS m FROM container WHERE template_id=? AND parent_id IS ?", (gid, par))["m"] or 0) + 1
+        par = ex("INSERT INTO container(template_id,parent_id,name,art,mobil,standort,sort) VALUES(?,?,?,?,0,'',?)",
+                 (gid, par, name, "Fahrzeugprüfung" if i == 0 else None, srt))
+    return par
+
+
+def _fz_conts(tid):
+    return [c for c in q("SELECT * FROM container WHERE template_id=?", (tid,)) if _cont_top_art(c["id"]) == "Fahrzeugprüfung"]
+
+
+@app.post("/api/admin/fahrzeugpruefung/uebernehmen")
+def api_fz_uebernehmen():
+    """Kopiert die Fahrzeugprüfung einer Baureihe in die gemeinsame Liste (vorhandene Punkte werden nicht doppelt angelegt)."""
+    tid = int((request.get_json(force=True) or {}).get("template_id") or 0)
+    t = q1("SELECT * FROM template WHERE id=? AND COALESCE(gemeinsam,0)=0", (tid,))
+    if not t:
+        return jsonify(error="Unbekannte Baureihe."), 404
+    gid = gem_id()
+    neu = 0
+    for c in _fz_conts(tid):
+        gc = None
+        for i in q("SELECT * FROM item WHERE container_id=? AND aktiv=1 ORDER BY sort", (c["id"],)):
+            for g in [i["gueltig"]]:
+                if gc is None:
+                    gc = _gem_container(gid, _cpath(c["id"]))
+                if q1("SELECT 1 AS x FROM item WHERE container_id=? AND artikel_id=? AND aktiv=1 AND gueltig IN ('alle',?)", (gc, i["artikel_id"], g)):
+                    continue
+                srt = (q1("SELECT MAX(sort) AS m FROM item WHERE template_id=?", (gid,))["m"] or 0) + 1
+                ex("INSERT INTO item(template_id,container_id,artikel_id,soll,soll_art,pruefart,verfall,gueltig,optional,hinweis,sort)"
+                   " VALUES(?,?,?,?,?,?,?,?,0,?,?)", (gid, gc, i["artikel_id"], i["soll"], i["soll_art"], i["pruefart"], i["verfall"], g, i["hinweis"], srt))
+                neu += 1
+        if gc is None and not q1("SELECT 1 AS x FROM container WHERE parent_id=?", (c["id"],)):
+            _gem_container(gid, _cpath(c["id"]))
+    return jsonify(ok=True, neu=neu)
+
+
+@app.post("/api/admin/fahrzeugpruefung/bereinigen")
+def api_fz_bereinigen():
+    """Entfernt aus allen Baureihen die Prüfpunkte, die die gemeinsame Liste bereits abdeckt, und danach leere Prüfbereiche."""
+    gid = gem_id()
+    weg = 0
+    for t in q("SELECT id FROM template WHERE COALESCE(gemeinsam,0)=0"):
+        for c in _fz_conts(t["id"]):
+            gc = _gem_path_id(gid, _cpath(c["id"]))
+            if not gc:
+                continue
+            for i in q("SELECT * FROM item WHERE container_id=? AND aktiv=1", (c["id"],)):
+                cond = "gueltig='alle'" if i["gueltig"] == "alle" else "gueltig IN ('alle',?)"
+                par = () if i["gueltig"] == "alle" else (i["gueltig"],)
+                if q1("SELECT 1 AS x FROM item WHERE container_id=? AND artikel_id=? AND aktiv=1 AND " + cond, (gc, i["artikel_id"]) + par):
+                    _item_weg(i["id"])
+                    weg += 1
+        _leere_fz_conts(t["id"])
+    return jsonify(ok=True, entfernt=weg)
+
+
+def _gem_path_id(gid, path):
+    par = None
+    for name in path:
+        r = q1("SELECT id FROM container WHERE template_id=? AND parent_id IS ? AND name=?", (gid, par, name))
+        if not r:
+            return None
+        par = r["id"]
+    return par
+
+
+def _item_weg(iid):
+    if q1("SELECT 1 AS x FROM result WHERE item_id=? UNION SELECT 1 FROM refill WHERE item_id=? UNION SELECT 1 FROM fehler_status WHERE item_id=?", (iid, iid, iid)):
+        ex("UPDATE item SET aktiv=0 WHERE id=?", (iid,))
+    else:
+        ex("DELETE FROM item WHERE id=?", (iid,))
+
+
+def _leere_fz_conts(tid):
+    for _ in range(6):
+        ch = False
+        for c in _fz_conts(tid):
+            if q1("SELECT 1 AS x FROM container WHERE parent_id=?", (c["id"],)) or q1("SELECT 1 AS x FROM claim WHERE container_id=?", (c["id"],)):
+                continue
+            if q1("SELECT 1 AS x FROM item WHERE container_id=? AND aktiv=1", (c["id"],)):
+                continue
+            if q1("SELECT 1 AS x FROM item WHERE container_id=? AND (id IN (SELECT item_id FROM result) OR id IN (SELECT item_id FROM refill) OR id IN (SELECT item_id FROM fehler_status))", (c["id"],)):
+                continue
+            ex("DELETE FROM item WHERE container_id=?", (c["id"],))
+            ex("DELETE FROM container WHERE id=?", (c["id"],))
+            ch = True
+        if not ch:
+            break
 
 
 @app.delete("/api/admin/item/<int:iid>")
