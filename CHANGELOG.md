@@ -2,6 +2,9 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.27.0 – 2026-12-26
+- Artikel als Baum: Die Artikelliste hat die Ansichten „Nach Ort“ (Station → Fach → Artikel, wie im Monatscheck; ein Artikel steht unter jedem seiner Orte), „Nach Kategorie“ und die bisherige „Liste“. Gruppen lassen sich auf- und zuklappen („alle auf“ / „alle zu“); bei Suche und Filtern sind alle Treffer aufgeklappt. In den Baumansichten entfällt die Markierung „Alle Fahrzeuge“, nur Abweichungen werden gezeigt
+
 ## 0.26.3 – 2026-12-10
 - Fahrzeugprüfung: Prüfpunkte lassen sich jetzt direkt in der Liste löschen (Knopf ✕ mit Rückfrage). Bereits erfasste Checks bleiben erhalten
 

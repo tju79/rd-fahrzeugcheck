@@ -139,14 +139,37 @@ function vArtikel(){
   let h=`<div class="split"><div class="pane"><div class="bar"><input placeholder="Artikel suchen …" value="${esc(q)}" oninput="q=this.value;keepFocus(this)" id="srch" style="flex:1"><button onclick="newArt=!newArt;render()">${newArt?'Abbrechen':'+ Neuer Artikel'}</button></div>${newArt?newArtForm():''}
    <div class="chipbar">${chip(fGilt==='','Alle',"fGilt='';render()",'',LG.length)}${chip(fGilt==='alle','✔ Auf allen Fahrzeugen',"fGilt='alle';render()",'all',LG.filter(a=>a.alle).length)}${A.types.length>1?A.types.map(t=>chip(fGilt==='nur:'+t,'nur '+(TL[t]||t),"fGilt='nur:"+t+"';render()",'',LG.filter(a=>a.types.size===1&&a.types.has(t)).length)).join(''):''}</div>
    <div class="chipbar">${chip(fKat==='','Alle Kategorien',"fKat='';render()",'',LK.length)}${KATS.map(k=>chip(fKat===k,k,"fKat='"+k.replace(/'/g,"\\'")+"';render()",'',LK.filter(a=>a.kategorie===k).length)).join('')}${chip(fVerf,'Mit Verfallsdatum',"fVerf=!fVerf;render()",'',LV.filter(a=>a.verf).length)}${chip(fMehr,'An mehreren Orten',"fMehr=!fMehr;render()",'',LM.filter(a=>a.items.length>=2).length)}${chip(fGer,'Medizingeräte',"fGer=!fGer;render()",'',LD.filter(a=>a.geraet).length)}</div>
-   <div class="muted">${L.length} Artikel</div><div class="list">`;
-  h+=L.map(a=>`<div class="li ${selA===a.id?'sel':''}" onclick="selA=${a.id};render()"><span class="n">${esc(a.name)}</span>`
-    +(a.geraet?'<span class="badge b-med">Gerät</span>':'')+(a.alle?'<span class="badge b-all">Alle Fahrzeuge</span>':`<span class="badge b-part">${esc(gl(a))}</span>`)
-    +(A.kl[a.kategorie]!==(A.nachlisten[0]||{}).name?`<span class="badge b-med">${esc(a.kategorie)}</span>`:a.kategorie!=='Allgemein'?`<span class="badge b-hyg">${esc(a.kategorie)}</span>`:'')
-    +`<span class="m">${a.items.length} Ort${a.items.length===1?'':'e'} · ${a.soll||'–'}×</span></div>`).join('')||'<div class="empty">Keine Treffer.</div>';
-  h+='</div></div><div class="pane sticky">'+(A.arts[selA]?aDetail(A.arts[selA]):'<div class="empty">Artikel links anklicken, um alle Orte und Sollmengen zu sehen und zu ändern.</div>')+'</div></div>';
-  return h;
+   <div class="chipbar"><span class="muted" style="align-self:center">Ansicht:</span>${[['ort','Nach Ort'],['kat','Nach Kategorie'],['liste','Liste']].map(([k,l])=>`<span class="chip ${artView===k?'on':''}" onclick="artView='${k}';render()">${l}</span>`).join('')}${artView!=='liste'?`<span class="chip" onclick="treeAll(true)">alle auf</span><span class="chip" onclick="treeAll(false)">alle zu</span>`:''}</div>
+   <div class="muted">${L.length} Artikel</div><div class="list ${artView!=='liste'?'tree':''}">`;
+  const det='</div></div><div class="pane sticky">'+(A.arts[selA]?aDetail(A.arts[selA]):'<div class="empty">Artikel links anklicken, um alle Orte und Sollmengen zu sehen und zu ändern.</div>')+'</div></div>';
+  if(artView!=='liste')return h+artTree(L)+det;
+  return h+(L.map(a=>artRow(a)).join('')||'<div class="empty">Keine Treffer.</div>')+det;
 }
+let artView='ort';const openN=new Set();
+function artRow(a,d){return `<div class="li ${selA===a.id?'sel':''}" style="--d:${d||0}" onclick="selA=${a.id};render()"><span class="n">${esc(a.name)}</span>`
+    +(a.geraet?'<span class="badge b-med">Gerät</span>':'')+(a.alle?(d?'':'<span class="badge b-all">Alle Fahrzeuge</span>'):`<span class="badge b-part">${esc(gl(a))}</span>`)
+    +(A.kl[a.kategorie]!==(A.nachlisten[0]||{}).name?`<span class="badge b-med">${esc(a.kategorie)}</span>`:a.kategorie!=='Allgemein'?`<span class="badge b-hyg">${esc(a.kategorie)}</span>`:'')
+    +`<span class="m">${a.items.length} Ort${a.items.length===1?'':'e'} · ${a.soll||'–'}×</span></div>`;}
+function artTree(L){
+  const SEP=' \u203a ',root={k:'',kids:new Map(),arts:new Map(),sort:0};
+  const put=(path,a,srt)=>{let n=root;path.forEach((p,i)=>{if(!n.kids.has(p))n.kids.set(p,{k:path.slice(0,i+1).join('|'),name:p,kids:new Map(),arts:new Map(),sort:srt});const c=n.kids.get(p);c.sort=Math.min(c.sort,srt);n=c;});n.arts.set(a.id,a);};
+  for(const a of L){
+    if(artView==='kat'){put([a.kategorie||'Allgemein'],a,0);continue;}
+    if(!a.items.length){put(['Ohne Ort'],a,1e9);continue;}
+    for(const it of a.items){const c=A.cmap[it.container_id];if(c)put(c.pfad.split(SEP),a,c.sort||0);}
+  }
+  const filt=!!(q||fGilt||fKat||fVerf||fMehr||fGer);
+  const cnt=n=>{const s=new Set(n.arts.keys());n.kids.forEach(c=>cnt(c).forEach(x=>s.add(x)));n.all=s;return s;};
+  cnt(root);
+  const draw=(n,d)=>{let h='';const kids=[...n.kids.values()].sort((x,y)=>artView==='kat'?x.name.localeCompare(y.name,'de'):(x.sort-y.sort||x.name.localeCompare(y.name,'de')));
+    for(const c of kids){const open=filt||openN.has(c.k);
+      h+=`<div class="li" style="--d:${d};font-weight:600;background:#f3f4f6" onclick="tgN('${encodeURIComponent(c.k)}')"><span class="n">${open?'\u25be':'\u25b8'} ${esc(c.name)}</span><span class="m">${c.all.size} Artikel</span></div>`;
+      if(open){h+=draw(c,d+1);[...c.arts.values()].sort((x,y)=>x.name.localeCompare(y.name,'de')).forEach(a=>h+=artRow(a,d+1));}}
+    return h;};
+  return draw(root,0)||'<div class="empty">Keine Treffer.</div>';
+}
+function tgN(k){k=decodeURIComponent(k);openN.has(k)?openN.delete(k):openN.add(k);render();}
+function treeAll(on){openN.clear();if(on){for(const c of Object.values(A.cmap)){const ps=c.pfad.split(' \u203a ');ps.forEach((_,i)=>openN.add(ps.slice(0,i+1).join('|')));}for(const k of KATS)openN.add(k);openN.add('Ohne Ort');}render();}
 let newArt=false;
 function newArtForm(){return `<div class="card" style="margin:8px 0"><h3 style="margin-top:0">Neuer Artikel</h3><div class="grid"><div style="grid-column:1/-1"><label>Name</label><input id="na_n" placeholder="z. B. Einmalhandschuhe M"></div>
   <div><label>Kategorie</label><select id="na_k">${KATS.map(k=>`<option>${esc(k)}</option>`).join('')}</select></div>
