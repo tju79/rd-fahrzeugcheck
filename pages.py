@@ -150,7 +150,7 @@ function row(it){
   let badge='';
   if(st&&st!=='ok')badge=`<span class="badge ${st==='na'?'b-warn':'b-bad'}">${ST[st]}${r.ist!=null&&st==='zu_wenig'?' ('+r.ist+')':''}</span> `;
   const by=r&&r.bearbeiter?`<span class="hint"> · ${esc(r.bearbeiter)}</span>`:'';
-  let h=`<div class="${cls}"><div class="soll">${it.soll!=null?it.soll+'×':'·'}</div><div><div class="name">${esc(it.name)} ${badge}</div><div class="hint">${esc(it.pruefart)}${it.hinweis?' · '+esc(it.hinweis):''}${r&&r.verfall_datum?' · Verfall '+esc(r.verfall_datum):''}${r&&r.bemerkung?' · „'+esc(r.bemerkung)+'“':''}${by}</div></div>`;
+  let h=`<div class="${cls}"><div class="soll">${it.soll!=null?it.soll+'×':'·'}</div><div><div class="name">${esc(it.name)} ${badge}</div>${it.groessen?`<div class="hint">Größen: ${esc(it.groessen)}${r&&r.groesse?' · betroffen: <b>'+esc(r.groesse)+'</b>':''}</div>`:''}<div class="hint">${esc(it.pruefart)}${it.hinweis?' · '+esc(it.hinweis):''}${r&&r.verfall_datum?' · Verfall '+esc(r.verfall_datum):''}${r&&r.bemerkung?' · „'+esc(r.bemerkung)+'“':''}${by}</div></div>`;
   h+=`<div class="acts">${inl}`;
   if(!closed){
     h+=`<button class="good" onclick="quickOk(${it.id})">✔ OK</button><button class="${st&&st!=='ok'&&st!=='na'?'bad':''}" onclick="toggle(${it.id})">Mangel</button>`;
@@ -159,6 +159,7 @@ function row(it){
   if(o&&!closed){
     const cs=d.status||(st&&st!=='ok'&&st!=='na'?st:'fehlt');
     h+=`<div class="panel"><div class="chips">${['fehlt','zu_wenig','abgelaufen','defekt'].map(k=>`<button class="${cs===k?'sel':''}" onclick="pick(${it.id},'${k}')">${ST[k]}</button>`).join('')}</div>`
+      +(it.groessen?`<div style="grid-column:span 2"><label>Welche Größe(n)? (Pflicht)</label><div class="chips">${it.groessen.split(',').map(x=>x.trim()).filter(Boolean).map(x=>`<button class="${grSel(it,r).includes(x)?'sel':''}" onclick="pickGr(${it.id},this.textContent)">${esc(x)}</button>`).join('')}</div></div>`:'')
       +(cs==='zu_wenig'?`<div><label>Vorhandene Menge</label><input type="number" min="0" id="is${it.id}" value="${r&&r.ist!=null?r.ist:''}"></div>`:'')
       +(it.verfall?`<div><label>Verfallsdatum</label><input type="date" id="pv${it.id}" value="${esc(r&&r.verfall_datum||'')}"></div>`:'')
       +`<div style="grid-column:span 2"><label>Bemerkung</label><input id="bm${it.id}" value="${esc(r&&r.bemerkung||'')}"></div>`
@@ -197,6 +198,8 @@ function render(){
   $('#app').innerHTML=h;
 }
 function toggle(id){open[id]=!open[id];render();}
+function grSel(it,r){const d=draft[it.id];if(d&&d.gr)return d.gr;return r&&r.groesse?r.groesse.split(',').map(x=>x.trim()):[];}
+function pickGr(id,g){const it=S.items.find(i=>i.id===id),cur=grSel(it,S.results[id]).slice(),k=cur.indexOf(g);k>=0?cur.splice(k,1):cur.push(g);draft[id]=Object.assign(draft[id]||{},{gr:cur});render();}
 function pick(id,k){draft[id]=Object.assign(draft[id]||{},{status:k});render();}
 async function save(id,p){
   const n=myName();if(!n)return;p.item_id=id;p.bearbeiter=n;
@@ -206,7 +209,9 @@ async function save(id,p){
 function quickOk(id){const dv=$('#vd'+id);if(dv&&!dv.value){dv.focus();toast('Bitte zuerst das Verfallsdatum eintragen.');return;}save(id,{status:'ok',verfall_datum:(($('#vd'+id)||{}).value||''),messwert:(($('#mw'+id)||{}).value||'')});}
 function saveMangel(id){
   const r=S.results[id]||{},cs=(draft[id]&&draft[id].status)||(r.status&&r.status!=='ok'&&r.status!=='na'?r.status:'fehlt');
-  save(id,{status:cs,ist:(($('#is'+id)||{}).value||''),verfall_datum:(($('#pv'+id)||{}).value||''),bemerkung:(($('#bm'+id)||{}).value||'')});
+  const it=S.items.find(i=>i.id===id);
+  if(it.groessen&&!grSel(it,r).length)return alert('Bitte die betroffene Größe wählen.');
+  save(id,{status:cs,groesse:grSel(it,r),ist:(($('#is'+id)||{}).value||''),verfall_datum:(($('#pv'+id)||{}).value||''),bemerkung:(($('#bm'+id)||{}).value||'')});
 }
 async function claim(state){
   const n=myName();if(!n)return;

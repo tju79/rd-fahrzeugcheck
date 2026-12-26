@@ -2,6 +2,11 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.28.0 – 2026-12-26
+- Größen/Varianten am Artikel (Konfiguration → Artikel, Feld „Größen / Varianten“, kommagetrennt, z. B. „Gr. 3, Gr. 4, Gr. 5“): Der Check zeigt nur einen Eintrag mit allen Größen. Bei „OK“ wird nichts weiter gefragt, bei einem Mangel (Fehlt, Zu wenig, Abgelaufen, Defekt) muss die betroffene Größe angetippt werden (mehrere möglich). Das Soll gilt je Größe: fehlen zwei Größen bei „je 1“, ist der Bedarf 2
+- Die Größe steht im Namen in der Auffüllliste, Resteliste, Bestellung, Fehlerübersicht und im Prüfprotokoll (z. B. „Larynxtubus (Gr. 4)“). In der Sammelbestellung stehen gleiche Größenkombinationen zusammen. Artikel ohne Größen verhalten sich wie bisher
+- Enthält die Änderungen aus 0.27.0 (Artikelbaum)
+
 ## 0.27.0 – 2026-12-26
 - Artikel als Baum: Die Artikelliste hat die Ansichten „Nach Ort“ (Station → Fach → Artikel, wie im Monatscheck; ein Artikel steht unter jedem seiner Orte), „Nach Kategorie“ und die bisherige „Liste“. Gruppen lassen sich auf- und zuklappen („alle auf“ / „alle zu“); bei Suche und Filtern sind alle Treffer aufgeklappt. In den Baumansichten entfällt die Markierung „Alle Fahrzeuge“, nur Abweichungen werden gezeigt
 

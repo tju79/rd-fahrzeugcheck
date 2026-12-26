@@ -196,6 +196,12 @@ def init_db():
     if fz:
         con.execute("UPDATE item SET pruefart='Funktion', soll=NULL WHERE pruefart='Menge' AND verfall=0 AND container_id IN (%s)" % ",".join(map(str, fz)))
         con.commit()
+    for _tab, _col in (("artikel", "groessen"), ("result", "groesse")):
+        try:
+            con.execute("ALTER TABLE %s ADD COLUMN %s TEXT DEFAULT ''" % (_tab, _col))
+            con.commit()
+        except sqlite3.OperationalError:
+            pass
     try:
         con.execute("ALTER TABLE template ADD COLUMN gemeinsam INTEGER DEFAULT 0")
         con.commit()
@@ -284,7 +290,7 @@ def gem_id():
 
 def check_items(c):
     """Aktive Positionen, die für den Fahrzeugtyp des Checks gelten (Baureihe plus gemeinsame Fahrzeugprüfung)."""
-    rows = q("SELECT i.*, a.name, a.kategorie FROM item i JOIN artikel a ON a.id=i.artikel_id "
+    rows = q("SELECT i.*, a.name, a.kategorie, a.groessen FROM item i JOIN artikel a ON a.id=i.artikel_id "
              "WHERE i.template_id IN (?,?) AND i.aktiv=1 ORDER BY i.sort", (c["template_id"], gem_id()))
     return [r for r in rows if r["gueltig"] in ("alle", c["typ"])]
 
@@ -321,6 +327,11 @@ def state_of(cid):
 GERAET_ARTEN = ("Funktion", "Messwert", "Gerätecheck")
 
 
+def sizes(txt):
+    """Größen/Varianten eines Artikels bzw. einer Auswahl: kommagetrennt."""
+    return [x.strip() for x in (txt or "").split(",") if x.strip()]
+
+
 def need_of(item, res):
     """Nachfüllbedarf. Geräte/Funktionsprüfungen (z. B. Zusatzheizung) werden nicht nachgefüllt:
     ein Mangel daran ist ein Fehler und steht in der Fehlerübersicht."""
@@ -328,6 +339,8 @@ def need_of(item, res):
         return 0
     st = res["status"]
     soll = item["soll"] or 1
+    if sizes(item.get("groessen")) and sizes(res.get("groesse")) and st in ("zu_wenig", "fehlt", "abgelaufen", "defekt"):
+        return soll * len(sizes(res.get("groesse")))  # Soll gilt je Größe
     if st == "zu_wenig":
         return max(1, soll - (res["ist"] or 0))
     if st in ("fehlt", "abgelaufen", "defekt"):
@@ -546,9 +559,18 @@ def api_result(cid):
     status = d.get("status")
     if status not in STATUS:
         return jsonify(error="Unbekannter Status"), 400
-    item = q1("SELECT * FROM item WHERE id=? AND template_id IN (?,?)", (d.get("item_id"), c["template_id"], gem_id()))
+    item = q1("SELECT i.*, a.groessen FROM item i JOIN artikel a ON a.id=i.artikel_id WHERE i.id=? AND i.template_id IN (?,?)",
+              (d.get("item_id"), c["template_id"], gem_id()))
     if not item:
         abort(404)
+    gr_all = sizes(item["groessen"])
+    gr = d.get("groesse") or []
+    gr = sizes(gr) if isinstance(gr, str) else [str(x).strip() for x in gr if str(x).strip()]
+    gr = [x for x in gr_all if x in gr]  # nur gültige, in der Reihenfolge des Artikels
+    if status in ("fehlt", "zu_wenig", "abgelaufen", "defekt") and gr_all and not gr:
+        return jsonify(error="Bitte die betroffene Größe wählen."), 400
+    if status not in ("fehlt", "zu_wenig", "abgelaufen", "defekt"):
+        gr = []
     vd = (d.get("verfall_datum") or "").strip()
     if status == "ok" and item["verfall"] and not vd:
         return jsonify(error="Bitte das Verfallsdatum eintragen (kürzestes Datum der vorhandenen Packungen)."), 400
@@ -561,12 +583,12 @@ def api_result(cid):
             status = "abgelaufen"
     ist = d.get("ist")
     ist = int(ist) if str(ist or "").strip().lstrip("-").isdigit() else None
-    ex("INSERT INTO result(check_id,item_id,status,ist,verfall_datum,messwert,bemerkung,bearbeiter,updated_at)"
-       " VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(check_id,item_id) DO UPDATE SET status=excluded.status, ist=excluded.ist,"
+    ex("INSERT INTO result(check_id,item_id,status,ist,verfall_datum,messwert,bemerkung,bearbeiter,updated_at,groesse)"
+       " VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(check_id,item_id) DO UPDATE SET status=excluded.status, ist=excluded.ist,"
        " verfall_datum=excluded.verfall_datum, messwert=excluded.messwert, bemerkung=excluded.bemerkung,"
-       " bearbeiter=excluded.bearbeiter, updated_at=excluded.updated_at",
+       " bearbeiter=excluded.bearbeiter, updated_at=excluded.updated_at, groesse=excluded.groesse",
        (cid, item["id"], status, ist, vd, (d.get("messwert") or "").strip(), (d.get("bemerkung") or "").strip(),
-        auth_name(), now()))
+        auth_name(), now(), ", ".join(gr)))
     return jsonify(result=q1("SELECT * FROM result WHERE check_id=? AND item_id=?", (cid, item["id"])))
 
 
@@ -638,7 +660,8 @@ def mangel_lines(cid):
         while cmap[top]["parent_id"]:
             top = cmap[top]["parent_id"]
         rest = max(0, need - rf["menge"]) if rf["status"] != "offen" else 0
-        out.append(dict(item_id=it["id"], name=it["name"], kategorie=it["kategorie"],
+        gname = it["name"] + (" (%s)" % r["groesse"] if r["groesse"] else "")
+        out.append(dict(item_id=it["id"], name=gname, artikel=it["name"], groesse=r["groesse"] or "", kategorie=it["kategorie"],
                         liste=klist.get(it["kategorie"], first_liste),
                         ort=" › ".join(path_of(cmap, it["container_id"])), mangel=r["status"], ist=r["ist"],
                         verfall_datum=r["verfall_datum"], bemerkung=r["bemerkung"], need=need, menge=rf["menge"],
@@ -660,7 +683,7 @@ def resteliste(cid, liste_id):
     for ln in mangel_lines(cid):
         if ln["liste"] != li["name"] or ln["rest"] <= 0:
             continue
-        a = art.get(ln["name"], {})
+        a = art.get(ln["artikel"], {})
         rows.append(dict(name=ln["name"], menge=ln["rest"], bestellnr=a.get("bestellnr") or ""))
         if ln["bestellt"] and ln["bestellt_von"]:
             done = (ln["bestellt_von"], (ln["bestellt_am"] or "")[:16].replace("T", " "))
@@ -778,7 +801,7 @@ def protokoll_pdf(cid):
     claims = {r["container_id"]: r for r in q("SELECT * FROM claim WHERE check_id=?", (cid,))}
     items = check_items(c)
     have = {i["id"] for i in items}
-    for e in q("SELECT i.*, a.name, a.kategorie FROM item i JOIN artikel a ON a.id=i.artikel_id WHERE i.template_id IN (?,?) AND i.aktiv=0", (c["template_id"], gem_id())):
+    for e in q("SELECT i.*, a.name, a.kategorie, a.groessen FROM item i JOIN artikel a ON a.id=i.artikel_id WHERE i.template_id IN (?,?) AND i.aktiv=0", (c["template_id"], gem_id())):
         if e["id"] in results and e["id"] not in have:
             e["inaktiv"] = True
             items.append(e)
@@ -793,7 +816,7 @@ def protokoll_pdf(cid):
         rows = []
         for it in by_top[tid]:
             r = results.get(it["id"]) or {}
-            rows.append(dict(pfad=" › ".join(path_of(cmap, it["container_id"])[1:]), name=it["name"], soll=it["soll"], status=r.get("status"),
+            rows.append(dict(pfad=" › ".join(path_of(cmap, it["container_id"])[1:]), name=it["name"] + (" (%s)" % r["groesse"] if r.get("groesse") else ""), soll=it["soll"], status=r.get("status"),
                              ist=r.get("ist"), verfall=_de(r.get("verfall_datum")), messwert=r.get("messwert"), bemerkung=r.get("bemerkung"),
                              inaktiv=bool(it.get("inaktiv"))))
         bereiche.append(dict(name=top["name"], art=top["art"], standort=top["standort"] if top["mobil"] else "", claim=claims.get(tid), rows=rows))
@@ -865,7 +888,7 @@ def api_order():
                 lines.append(ln)
     agg = {}
     for ln in lines:
-        a = agg.setdefault((ln["liste"], ln["name"]), dict(name=ln["name"], liste=ln["liste"], kategorie=ln["kategorie"],
+        a = agg.setdefault((ln["liste"], ln["name"]), dict(name=ln["name"], artikel=ln["artikel"], liste=ln["liste"], kategorie=ln["kategorie"],
                                                          menge=0, fahrzeuge=[], keys=[]))
         a["menge"] += ln["rest"]
         a["fahrzeuge"].append("%s (%s)" % (ln["kennzeichen"], ln["rest"]))
@@ -873,7 +896,7 @@ def api_order():
     art = {r["name"]: r for r in q("SELECT * FROM artikel")}
     res = sorted(agg.values(), key=lambda x: (x["liste"], x["name"]))
     for r in res:
-        r["bestellnr"] = art.get(r["name"], {}).get("bestellnr", "")
+        r["bestellnr"] = art.get(r["artikel"], {}).get("bestellnr", "")
     return jsonify(lines=res, listen=nachlisten())
 
 
@@ -925,7 +948,7 @@ def api_fehler():
                         qm=bool(f["qm"]), qm_von=f["qm_von"] or "", qm_am=(f["qm_am"] or "")[:16]))
     cmaps = {}
     rows = q("SELECT r.*, c.kennzeichen, c.rufname, c.datum, c.template_id, w.name AS wache, i.container_id, a.name, "
-             "i.pruefart, s.status AS fstatus, s.status_von, s.status_am, s.qm, s.qm_von, s.qm_am FROM result r JOIN chk c ON c.id=r.check_id "
+             "i.pruefart, a.groessen, s.status AS fstatus, s.status_von, s.status_am, s.qm, s.qm_von, s.qm_am FROM result r JOIN chk c ON c.id=r.check_id "
              "JOIN item i ON i.id=r.item_id JOIN artikel a ON a.id=i.artikel_id LEFT JOIN wache w ON w.id=c.wache_id "
              "LEFT JOIN fehler_status s ON s.check_id=r.check_id AND s.item_id=r.item_id "
              "WHERE r.status IN ('defekt','fehlt','zu_wenig','abgelaufen') ORDER BY r.check_id DESC")
@@ -938,7 +961,8 @@ def api_fehler():
             extra.append("Verfall %s" % r["verfall_datum"])
         if r["bemerkung"]:
             extra.append("„%s“" % r["bemerkung"])
-        out.append(dict(key="c:%d:%d" % (r["check_id"], r["item_id"]), art=r["status"], geraet=r["pruefart"] in GERAET_ARTEN, titel=r["name"], text=" · ".join(extra),
+        out.append(dict(key="c:%d:%d" % (r["check_id"], r["item_id"]), art=r["status"], geraet=r["pruefart"] in GERAET_ARTEN,
+                        titel=r["name"] + (" (%s)" % r["groesse"] if r["groesse"] else ""), text=" · ".join(extra),
                         ort=" › ".join(path_of(cm, r["container_id"])) if r["container_id"] in cm else "",
                         kennzeichen=r["kennzeichen"], rufname=r["rufname"], wache=r["wache"] or "", check_id=r["check_id"],
                         von=r["bearbeiter"] or "", datum=r["datum"] or "", status=r["fstatus"] or "offen",
@@ -1000,7 +1024,7 @@ def api_admin():
                    typen=typen_info()[0], typen_kurz=typen_info()[1], typen_name=typen_info()[3], bauart_name=typen_info()[2],
                    kategorien=q("SELECT k.*, (SELECT COUNT(*) FROM artikel a WHERE a.kategorie=k.name AND (a.id IN (SELECT artikel_id FROM item WHERE aktiv=1) OR a.id NOT IN (SELECT artikel_id FROM item))) AS n FROM kategorie k ORDER BY COALESCE(k.sort, 1000 + k.id), k.id"),
                    nachlisten=[dict(l, n=(q1("SELECT COUNT(*) AS n FROM kategorie WHERE liste=?", (l["name"],)) or {"n": 0})["n"]) for l in nachlisten()],
-                   artikel_alle=q("SELECT id, name, kategorie, bestellnr, geraet FROM artikel WHERE " + SICHTBAR),
+                   artikel_alle=q("SELECT id, name, kategorie, bestellnr, geraet, groessen FROM artikel WHERE " + SICHTBAR),
                    verfall_vorlauf=int(get_setting("verfall_vorlauf", "1")),
                    verfall_vorlauf_quartal=int(get_setting("verfall_vorlauf_quartal", "3")),
                    smtp=(lambda c: dict(host=c["host"], port=c["port"], sec=c["sec"], user=c["user"], von=c["von"], name=c["name"],
@@ -1747,6 +1771,8 @@ def api_artikel(aid):
     for k in ("kategorie", "bestellnr"):
         if k in d:
             ex("UPDATE artikel SET %s=? WHERE id=?" % k, (d[k], aid))
+    if "groessen" in d:
+        ex("UPDATE artikel SET groessen=? WHERE id=?", (", ".join(sizes(d["groessen"])), aid))
     if "geraet" in d:
         ex("UPDATE artikel SET geraet=? WHERE id=?", (1 if d["geraet"] else 0, aid))
     return jsonify(ok=True)
@@ -1779,8 +1805,8 @@ def api_artikel_add():
         ex("UPDATE artikel SET kategorie=?, bestellnr=?, geraet=? WHERE id=?",
            (kat, (d.get("bestellnr") or "").strip(), 1 if d.get("geraet") else 0, ex_["id"]))
         return jsonify(id=ex_["id"])
-    return jsonify(id=ex("INSERT INTO artikel(name, kategorie, bestellnr, geraet) VALUES(?,?,?,?)",
-                         (name, kat, (d.get("bestellnr") or "").strip(), 1 if d.get("geraet") else 0)))
+    return jsonify(id=ex("INSERT INTO artikel(name, kategorie, bestellnr, geraet, groessen) VALUES(?,?,?,?,?)",
+                         (name, kat, (d.get("bestellnr") or "").strip(), 1 if d.get("geraet") else 0, ", ".join(sizes(d.get("groessen"))))))
 
 
 @app.delete("/api/admin/artikel/<int:aid>")
