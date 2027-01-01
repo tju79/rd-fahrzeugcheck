@@ -2,6 +2,9 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.30.1 – 2027-01-01
+- Behältnis-Auswahllisten (Artikel → Orte im Fahrzeug, Gerät platzieren) stehen jetzt in der Reihenfolge der Behältnis-Ansicht: Oberebene nach Sortierung, darunter ihre Unterfächer, statt durcheinander
+
 ## 0.30.0 – 2027-01-01
 - „Gilt für“ ist jetzt eine Mehrfachauswahl: je Fahrzeugtyp ein Schalter (KTW, N-KTW, RTW, NEF). Ein Prüfpunkt oder Artikel kann so z. B. nur für RTW und NEF gelten (Pressluft Öl), ohne je Baureihe einzeln gepflegt zu werden. Alle Schalter an = „alle“; mindestens ein Typ muss bleiben. Bestehende Einträge („alle“ oder ein Typ) bleiben unverändert gültig. Gilt auch für ganze Behältnisse und beim „Aufnehmen“ von Geräten
 - Fahrzeugprüfung: Die Spalte „Verfall“ ist ausgeblendet und erscheint automatisch, sobald ein Prüfpunkt Verfall hat (z. B. Verbandkasten, Feuerlöscher, Plaketten), oder per Link „Verfall-Spalte einblenden“

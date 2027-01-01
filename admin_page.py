@@ -204,7 +204,7 @@ function aDetail(a){
     <td><button class="small" title="Nur diesen Ort entfernen" onclick="iDel(${i.id})">✕</button></td></tr>`;
   const miss=A.templates.filter(t=>!a.items.some(i=>i.template_id===t.template.id));
   h+=A.templates.map(t=>{const tid=t.template.id,its=a.items.filter(i=>i.template_id===tid),ty=t.template.typen.split(',').map(x=>TL[x]||x).join(' + ');
-    const opts=t.containers.filter(c=>!isFzPr(c)).map(c=>`<option value="${c.id}">${esc(c.pfad)}</option>`).join('');
+    const opts=treeConts(tid).filter(c=>!isFzPr(c)).map(c=>`<option value="${c.id}">${c.parent_id?'\u00a0\u00a0\u00a0':''}${esc(c.parent_id?c.name:c.pfad)}</option>`).join('');
     const add=opts?`<div class="bar" style="margin:6px 0 0"><b>${its.length?'+ Weiterer Ort':'Hinzufügen'}:</b><select id="addc_${tid}" style="max-width:320px">${opts}</select><input id="adds_${tid}" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addPlace(${a.id},${tid})">${its.length?'Hinzufügen':'In diese Baureihe aufnehmen'}</button></div>`:'<div class="muted">In dieser Baureihe gibt es noch keine Behältnisse.</div>';
     const col=colOf(tid);
     return `<div class="bgrp ${its.length?'':'leer'}" style="--bc:${col}"><div class="bgh"><i class="cdot" style="background:${col}"></i><b>${esc(t.template.name)}</b> <span class="muted">(${ty})</span>${its.length?'':' <span class="badge b-part">nicht vorhanden</span>'}</div>`
@@ -222,7 +222,10 @@ async function aPatchC(id,key,val,el){
   aPatch(id,{[key]:val});}
 /* Prüfbereiche der Fahrzeugprüfung sind keine Lagerorte für Artikel */
 const isFzPr=c=>{while(c.parent_id&&A.cmap[c.parent_id])c=A.cmap[c.parent_id];return c.art==='Fahrzeugprüfung';};
-function contSel(i){return `<select style="width:100%" onchange="iPatch(${i.id},{container_id:this.value})">${Object.values(A.cmap).filter(c=>c.template_id===i.template_id&&(!isFzPr(c)||c.id==i.container_id)).map(c=>`<option value="${c.id}" ${c.id==i.container_id?'selected':''}>${esc(c.pfad)}</option>`).join('')}</select>`;}
+/* Behältnisse einer Baureihe in Baumreihenfolge (wie unter „Behältnisse“): Oberebene nach Sortierung, darunter deren Unterfächer */
+function treeConts(tid){const l=Object.values(A.cmap).filter(c=>c.template_id===tid),out=[];
+  const walk=p=>l.filter(c=>(c.parent_id||null)===p).sort((a,b)=>a.sort-b.sort||a.id-b.id).forEach(c=>{out.push(c);walk(c.id);});walk(null);return out;}
+function contSel(i){return `<select style="width:100%" onchange="iPatch(${i.id},{container_id:this.value})">${treeConts(i.template_id).filter(c=>(!isFzPr(c)||c.id==i.container_id)).map(c=>`<option value="${c.id}" ${c.id==i.container_id?'selected':''}>${esc(c.pfad)}</option>`).join('')}</select>`;}
 function giltTxt(i){const ty=A.tpl[i.template_id].typen.split(',');if(i.gueltig==='alle')return ty.length>1?'alle ('+ty.map(x=>TL[x]||x).join('+')+')':'alle';const g=i.gueltig.split(',');return (g.length>1?'nur ':'nur ')+g.map(x=>TL[x]||x).join(' + ');}
 /* Gilt für: je Fahrzeugtyp ein Schalter (Mehrfachauswahl). Alle angeklickt = "alle". */
 function giltChips(cur,ty,onclk,disabledHint){
@@ -616,7 +619,7 @@ function placeDlg(aid,tid,typ){
   const nm=x=>(x||'').trim().toLowerCase();
   const own=a.items.map(i=>A.cmap[i.container_id]).find(c=>c&&nm(c.name)===nm(a.name)&&c.template_id!==tid&&nonFz(c));
   const hasC=t.containers.some(c=>nm(c.name)===nm(a.name));
-  const opts=t.containers.filter(c=>!isFzPr(c)).map(c=>({c,p:contPath(c)})).sort((x,y)=>x.p.localeCompare(y.p,'de'));
+  const opts=treeConts(tid).filter(c=>!isFzPr(c)).map(c=>({c,p:contPath(c)}));
   const bg=document.createElement('div');bg.className='dlg-bg';
   const pre=(srcC&&opts.find(o=>o.c.name===srcC.name))||opts[0];
   bg.innerHTML='<div class="dlg" role="dialog" aria-modal="true"><p><b>„'+esc(a.name)+'“</b> in <b>'+esc(t.template.name)+'</b> aufnehmen</p>'
