@@ -141,7 +141,8 @@ function filtered(skip){
 function vArtikel(){
   const L=filtered(),LG=filtered('gilt'),LK=filtered('kat'),LV=filtered('verf'),LM=filtered('mehr'),LD=filtered('ger');
   const chip=(on,lbl,js,cls,n)=>(n===0&&!on)?'':`<span class="chip ${cls||''} ${on?'on':''}" onclick="${js}">${lbl}${n==null?'':' <small>('+n+')</small>'}</span>`;
-  let h=`<div class="split"><div class="pane"><div class="bar"><input placeholder="Artikel suchen …" value="${esc(q)}" oninput="q=this.value;keepFocus(this)" id="srch" style="flex:1"><button onclick="newArt=!newArt;render()">${newArt?'Abbrechen':'+ Neuer Artikel'}</button></div>${newArt?newArtForm():''}
+  if(A.templates.length&&artT!=='alle'&&!A.templates.some(t=>t.template.id===artT))artT=A.templates[0].template.id;
+  let h=(artView==='ort'?artBand():'')+`<div class="split"><div class="pane"><div class="bar"><input placeholder="Artikel suchen …" value="${esc(q)}" oninput="q=this.value;keepFocus(this)" id="srch" style="flex:1"><button onclick="newArt=!newArt;render()">${newArt?'Abbrechen':'+ Neuer Artikel'}</button></div>${newArt?newArtForm():''}
    <div class="chipbar">${chip(fGilt==='','Alle',"fGilt='';render()",'',LG.length)}${chip(fGilt==='alle','✔ Auf allen Fahrzeugen',"fGilt='alle';render()",'all',LG.filter(a=>a.alle).length)}${A.types.length>1?A.types.map(t=>chip(fGilt==='nur:'+t,'nur '+(TL[t]||t),"fGilt='nur:"+t+"';render()",'',LG.filter(a=>a.types.size===1&&a.types.has(t)).length)).join(''):''}</div>
    <div class="chipbar">${chip(fKat==='','Alle Kategorien',"fKat='';render()",'',LK.length)}${KATS.map(k=>chip(fKat===k,k,"fKat='"+k.replace(/'/g,"\\'")+"';render()",'',LK.filter(a=>a.kategorie===k).length)).join('')}${chip(fVerf,'Mit Verfallsdatum',"fVerf=!fVerf;render()",'',LV.filter(a=>a.verf).length)}${chip(fMehr,'An mehreren Orten',"fMehr=!fMehr;render()",'',LM.filter(a=>a.items.length>=2).length)}${chip(fGer,'Medizingeräte',"fGer=!fGer;render()",'',LD.filter(a=>a.geraet).length)}</div>
    <div class="chipbar"><span class="muted" style="align-self:center">Ansicht:</span>${[['ort','Nach Ort'],['kat','Nach Kategorie'],['liste','Liste']].map(([k,l])=>`<span class="chip ${artView===k?'on':''}" onclick="artView='${k}';render()">${l}</span>`).join('')}${artView!=='liste'?`<span class="chip" onclick="treeAll(true)">alle auf</span><span class="chip" onclick="treeAll(false)">alle zu</span>`:''}</div>
@@ -151,16 +152,23 @@ function vArtikel(){
   return h+(L.map(a=>artRow(a)).join('')||'<div class="empty">Keine Treffer.</div>')+det;
 }
 let artView='ort';const openN=new Set();
-function artRow(a,d){return `<div class="li ${selA===a.id?'sel':''}" style="--d:${d||0}" onclick="selA=${a.id};render()"><span class="n">${esc(a.name)}</span>`
+function artRow(a,d,quick){return `<div class="li ${selA===a.id?'sel':''}" style="--d:${d||0}" onclick="selA=${a.id};render()"><span class="n">${esc(a.name)}</span>`+(quick?`<button class="small" onclick="event.stopPropagation();placeDlg(${a.id},${artT},null)">+ aufnehmen</button>`:'')
     +(a.geraet?'<span class="badge b-med">Gerät</span>':'')+(a.alle?(d?'':'<span class="badge b-all">Alle Fahrzeuge</span>'):`<span class="badge b-part">${esc(gl(a))}</span>`)
     +(A.kl[a.kategorie]!==(A.nachlisten[0]||{}).name?`<span class="badge b-med">${esc(a.kategorie)}</span>`:a.kategorie!=='Allgemein'?`<span class="badge b-hyg">${esc(a.kategorie)}</span>`:'')
     +(a.groessen?`<span class="badge b-part">Größen: ${esc(a.groessen)}</span>`:'')+`<span class="m">${a.items.length} Ort${a.items.length===1?'':'e'} · ${a.soll||'–'}×</span></div>`;}
+const NOT_IN='Nicht in dieser Baureihe';
 function artTree(L){
   const SEP=' \u203a ',root={k:'',kids:new Map(),arts:new Map(),sort:0};
-  const put=(path,a,srt)=>{let n=root;path.forEach((p,i)=>{if(!n.kids.has(p))n.kids.set(p,{k:path.slice(0,i+1).join('|'),name:p,kids:new Map(),arts:new Map(),sort:srt});const c=n.kids.get(p);c.sort=Math.min(c.sort,srt);n=c;});n.arts.set(a.id,a);};
+  const one=artView==='ort'&&artT!=='alle';
+  const put=(path,a,srts)=>{let n=root;path.forEach((p,i)=>{const sv=Array.isArray(srts)?srts[i]:srts;if(!n.kids.has(p))n.kids.set(p,{k:path.slice(0,i+1).join('|'),name:p,kids:new Map(),arts:new Map(),sort:sv});const c=n.kids.get(p);c.sort=Math.min(c.sort,sv);n=c;});n.arts.set(a.id,a);};
+  const chain=c=>{const l=[];while(c){l.unshift(c);c=c.parent_id?A.cmap[c.parent_id]:null;}return l;};
   for(const a of L){
     if(artView==='kat'){put([a.kategorie||'Allgemein'],a,0);continue;}
     if(!a.items.length){put(['Ohne Ort'],a,1e9);continue;}
+    if(one){const its=a.items.filter(i=>i.template_id===artT);
+      if(!its.length){put([NOT_IN],a,2e9);continue;}
+      for(const it of its){const c=A.cmap[it.container_id];if(c){const ch=chain(c);put(ch.map(x=>x.name),a,ch.map(x=>x.sort||0));}}
+      continue;}
     for(const it of a.items){const c=A.cmap[it.container_id];if(c)put(c.pfad.split(SEP),a,c.sort||0);}
   }
   const filt=!!(q||fGilt||fKat||fVerf||fMehr||fGer);
@@ -168,14 +176,17 @@ function artTree(L){
   cnt(root);
   const draw=(n,d)=>{let h='';const kids=[...n.kids.values()].sort((x,y)=>artView==='kat'?x.name.localeCompare(y.name,'de'):(x.sort-y.sort||x.name.localeCompare(y.name,'de')));
     for(const c of kids){const open=filt||openN.has(c.k);
-      h+=`<div class="li" style="--d:${d};font-weight:600;background:#f3f4f6" onclick="tgN('${encodeURIComponent(c.k)}')"><span class="n">${open?'\u25be':'\u25b8'} ${esc(c.name)}</span><span class="m">${c.all.size} Artikel</span></div>`;
-      if(open){h+=draw(c,d+1);[...c.arts.values()].sort((x,y)=>x.name.localeCompare(y.name,'de')).forEach(a=>h+=artRow(a,d+1));}}
+      h+=`<div class="li" style="--d:${d};font-weight:600;background:${c.name===NOT_IN&&one?'#fff7ed':'#f3f4f6'}" onclick="tgN('${encodeURIComponent(c.k)}')"><span class="n">${open?'\u25be':'\u25b8'} ${esc(c.name)}</span><span class="m">${c.all.size} Artikel</span></div>`;
+      if(open){h+=draw(c,d+1);[...c.arts.values()].sort((x,y)=>x.name.localeCompare(y.name,'de')).forEach(a=>h+=artRow(a,d+1,one&&c.name===NOT_IN&&!d));}}
     return h;};
   return draw(root,0)||'<div class="empty">Keine Treffer.</div>';
 }
 function tgN(k){k=decodeURIComponent(k);openN.has(k)?openN.delete(k):openN.add(k);render();}
-function treeAll(on){openN.clear();if(on){for(const c of Object.values(A.cmap)){const ps=c.pfad.split(' \u203a ');ps.forEach((_,i)=>openN.add(ps.slice(0,i+1).join('|')));}for(const k of KATS)openN.add(k);openN.add('Ohne Ort');}render();}
-let newArt=false;
+function treeAll(on){openN.clear();if(on){for(const c of Object.values(A.cmap)){const ps=c.pfad.split(' \u203a ');ps.forEach((_,i)=>openN.add(ps.slice(0,i+1).join('|')));}for(const k of KATS)openN.add(k);openN.add('Ohne Ort');openN.add(NOT_IN);}render();}
+let newArt=false,artT=null;
+function artBand(){
+  const tp=artT==='alle'?null:A.tpl[artT],col=tp?colOf(artT):'#64748b';
+  return `<div class="ctx" style="--bc:${col}"><div class="ctxm"><div class="ctxl">Orte-Ansicht für</div><select onchange="artT=this.value==='alle'?'alle':+this.value;render()"><option value="alle" ${artT==='alle'?'selected':''}>Alle Baureihen (Orte mit gleichem Namen zusammengefasst)</option>${A.templates.map(t=>`<option value="${t.template.id}" ${t.template.id===artT?'selected':''}>${esc(t.template.name)}</option>`).join('')}</select></div><div class="ctxt">${tp?'Der Baum zeigt genau die Behältnisse dieser Baureihe ('+esc(tp.typen.split(',').map(x=>TL[x]||x).join(' + '))+'). Artikel, die hier fehlen, stehen unter „'+NOT_IN+'“.':'Achtung: Orte verschiedener Baureihen werden nur nach Namen zusammengefasst. Zum genauen Pflegen eine einzelne Baureihe wählen.'}</div></div>`;}
 function newArtForm(){return `<div class="card" style="margin:8px 0"><h3 style="margin-top:0">Neuer Artikel</h3><div class="grid"><div style="grid-column:1/-1"><label>Name</label><input id="na_n" placeholder="z. B. Einmalhandschuhe M"></div>
   <div><label>Kategorie</label><select id="na_k">${KATS.map(k=>`<option>${esc(k)}</option>`).join('')}</select></div>
   <div><label>Bestellnummer / PZN</label><input id="na_b"></div>
@@ -207,7 +218,7 @@ function aDetail(a){
     const opts=treeConts(tid).filter(c=>!isFzPr(c)).map(c=>`<option value="${c.id}">${c.parent_id?'\u00a0\u00a0\u00a0':''}${esc(c.parent_id?c.name:c.pfad)}</option>`).join('');
     const add=opts?`<div class="bar" style="margin:6px 0 0"><b>${its.length?'+ Weiterer Ort':'Hinzufügen'}:</b><select id="addc_${tid}" style="max-width:320px">${opts}</select><input id="adds_${tid}" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addPlace(${a.id},${tid})">${its.length?'Hinzufügen':'In diese Baureihe aufnehmen'}</button></div>`:'<div class="muted">In dieser Baureihe gibt es noch keine Behältnisse.</div>';
     const col=colOf(tid);
-    return `<div class="bgrp ${its.length?'':'leer'}" style="--bc:${col}"><div class="bgh"><i class="cdot" style="background:${col}"></i><b>${esc(t.template.name)}</b> <span class="muted">(${ty})</span>${its.length?'':' <span class="badge b-part">nicht vorhanden</span>'}</div>`
+    return `<div class="bgrp ${its.length?'':'leer'}" style="--bc:${col}"><div class="bgh"><i class="cdot" style="background:${col}"></i><b>${esc(t.template.name)}</b>${artView==='ort'&&artT===tid?' <span class="badge b-part">im Baum links</span>':''} <span class="muted">(${ty})</span>${its.length?'':' <span class="badge b-part">nicht vorhanden</span>'}</div>`
       +(its.length?`<div style="overflow:auto"><table class="ptab"><tr><th>Behältnis</th><th>Soll</th><th>Gilt für</th><th>Prüfart</th><th>Verfall</th><th></th></tr>${its.map(row).join('')}</table></div>`:'')+add+'</div>';}).join('');
   if(A.multi&&a.items.length&&miss.length)h+=`<div class="bar"><button onclick="applyAll(${a.id})">In allen Baureihen anwenden</button><span class="muted">Fehlt in: ${miss.map(t=>esc(t.template.name)).join(', ')}. Legt den Artikel dort in das Behältnis mit gleichem Namen (Soll, Prüfart und Verfall werden übernommen). Wo es keins gibt, bleibt er offen.</span></div>`;
   h+=`<div class="bar"><span>Doppelt vorhanden?</span><select id="mrg" style="max-width:260px"><option value="">Zusammenführen mit …</option>${Object.values(A.arts).filter(x=>x.id!==a.id).sort((x,y)=>x.name.localeCompare(y.name,'de')).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><button onclick="merge(${a.id})">Zusammenführen</button><button class="bad" onclick="aDel(${a.id})">Überall entfernen</button></div>`;

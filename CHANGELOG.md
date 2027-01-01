@@ -2,6 +2,11 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.31.0 – 2027-01-01
+- Artikel → „Nach Ort“ zeigt standardmäßig den Baum **einer einzelnen Baureihe**: genau deren Behältnisse in der Reihenfolge der Behältnis-Ansicht, Zähler stimmen je Baureihe. Oben steht ein Kontextband mit Farbe und Auswahl der Baureihe. „Alle Baureihen“ bleibt wählbar (Orte mit gleichem Namen werden dann nur nach Namen zusammengefasst, mit Warnhinweis)
+- Neue Gruppe „Nicht in dieser Baureihe“ am Ende des Baums: Artikel, die es in der gewählten Baureihe noch nicht gibt, mit Knopf „+ aufnehmen“ (Behältnis, Soll, Gilt für) – praktisch für den Aufbau neuer Baureihen
+- In den Artikel-Details ist die Baureihe, die links im Baum gezeigt wird, mit „im Baum links“ markiert
+
 ## 0.30.2 – 2027-01-01
 - Fahrzeugprüfung: Beim Umbenennen oder Löschen eines Prüfpunkts bleibt kein Artikel ohne Ort mehr unter „Artikel“ zurück. Bereits vorhandene Reste (Eintrag „noch kein Ort“) lassen sich dort mit „Überall entfernen“ löschen
 
