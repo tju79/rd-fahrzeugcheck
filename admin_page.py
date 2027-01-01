@@ -41,6 +41,7 @@ main{max-width:1600px!important}
 .badge{white-space:nowrap}
 .ctx{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-left:10px solid var(--bc);border-radius:10px;padding:8px 14px;margin:0 0 12px}.ctx .sw{display:none}.ctxm{min-width:220px}.ctxm select{margin:2px 0 0;font-weight:700;min-height:38px}.ctxl{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}.ctxt{flex:1;color:var(--ink);font-size:14px}.ctxa{font-size:13px}.cdot{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:middle;margin-right:5px}.swatches{display:inline-flex;gap:6px;flex-wrap:wrap}.swatches button{width:28px;height:28px;min-height:0;padding:0;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line);cursor:pointer}.swatches button.on{box-shadow:0 0 0 3px var(--ink)}
 .adhead{position:sticky;top:0;z-index:3;background:#fff;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-bottom:2px solid var(--line);margin-bottom:10px}.allbox{background:#f4f6f9;border:1px dashed #b8c1cc;border-radius:10px;padding:8px 12px 10px;margin-bottom:6px}.allh{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);font-weight:700}.bgrp{border:1px solid var(--line);border-left:8px solid var(--bc);border-radius:10px;padding:8px 10px 10px;margin:10px 0;background:#fff}.bgrp.leer{background:#fafbfc;border-style:dashed;border-left-style:solid}.bgh{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px}
+.hi{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#e9f2ff;color:#1d4f9c;font-size:13px;font-weight:700;cursor:pointer;margin-left:4px;vertical-align:middle;font-style:normal;text-transform:none;letter-spacing:0}.hipop{position:absolute;z-index:50;width:330px;background:#fff;border:1px solid #9dbbf0;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.18);padding:10px 12px;font-size:14px;line-height:1.4;font-weight:400;text-transform:none;color:var(--ink)}
 .tph{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.tpc summary{cursor:pointer;color:var(--mut);margin-top:8px;font-size:14px}.tpc.dragging{opacity:.5}
 .ptab .gchip{padding:2px 8px;font-size:12px;min-height:28px}.ptab .gchips{gap:3px}
 .gchips{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}.gchip{min-height:32px;padding:3px 10px;border:1px solid var(--line);border-radius:16px;background:#fff;color:#555;font-size:13px;font-weight:600;cursor:pointer}.gchip.on{background:#e9f2ff;border-color:#2c6fd1;color:#1d4f9c}
@@ -190,8 +191,8 @@ function artBand(){
 function newArtForm(){return `<div class="card" style="margin:8px 0"><h3 style="margin-top:0">Neuer Artikel</h3><div class="grid"><div style="grid-column:1/-1"><label>Name</label><input id="na_n" placeholder="z. B. Einmalhandschuhe M"></div>
   <div><label>Kategorie</label><select id="na_k">${KATS.map(k=>`<option>${esc(k)}</option>`).join('')}</select></div>
   <div><label>Bestellnummer / PZN</label><input id="na_b"></div>
-  <div class="f2"><label>Größen / Varianten (optional)</label><input id="na_s" placeholder="z. B. Gr. 3, Gr. 4, Gr. 5"></div>
-  <div><label>Medizingerät</label><select id="na_g"><option value="0">nein</option><option value="1">ja</option></select></div></div>
+  <div class="f2"><label>Größen / Varianten (optional) ${hi('groessen')}</label><input id="na_s" placeholder="z. B. Gr. 3, Gr. 4, Gr. 5"></div>
+  <div><label>Medizingerät ${hi('geraet')}</label><select id="na_g"><option value="0">nein</option><option value="1">ja</option></select></div></div>
   <div class="bar"><button class="pri" onclick="saveArt()">Artikel anlegen</button><span class="muted">Den Ort im Fahrzeug ordnest du danach rechts zu.</span></div></div>`;}
 async function saveArt(){const n=($('#na_n').value||'').trim();if(!n)return alert('Bitte einen Namen angeben.');
   try{const r=await api('/api/admin/artikel',{name:n,kategorie:$('#na_k').value,bestellnr:$('#na_b').value,groessen:$('#na_s').value,geraet:+$('#na_g').value});
@@ -204,8 +205,8 @@ function aDetail(a){
    <div class="grid"><div><label>Name</label><input value="${esc(a.name)}" onchange="aPatchC(${a.id},'name',this.value,this)"></div>
    <div><label>Kategorie</label><select onchange="aPatchC(${a.id},'kategorie',this.value,this)">${KATS.map(k=>`<option ${k===a.kategorie?'selected':''}>${esc(k)}</option>`).join('')}</select></div>
    <div><label>Bestellnummer / PZN</label><input value="${esc(a.bestellnr)}" onchange="aPatch(${a.id},{bestellnr:this.value})"></div>
-   <div class="f2"><label>Größen / Varianten (kommagetrennt, leer = keine)</label><input value="${esc(a.groessen||'')}" placeholder="z. B. Gr. 3, Gr. 4, Gr. 5" onchange="aPatch(${a.id},{groessen:this.value})"><div class="muted" style="font-size:13px">Das Soll gilt dann <b>je Größe</b>. Im Check steht ein Eintrag; bei Mangel wird nach der Größe gefragt.</div></div>
-   <div><label>Medizingerät</label><select onchange="aPatch(${a.id},{geraet:+this.value})"><option value="0" ${a.geraet?'':'selected'}>nein</option><option value="1" ${a.geraet?'selected':''}>ja (erscheint unter „Geräte“)</option></select></div></div></div>
+   <div class="f2"><label>Größen / Varianten (kommagetrennt, leer = keine) ${hi('groessen')}</label><input value="${esc(a.groessen||'')}" placeholder="z. B. Gr. 3, Gr. 4, Gr. 5" onchange="aPatch(${a.id},{groessen:this.value})"><div class="muted" style="font-size:13px">Das Soll gilt dann <b>je Größe</b>. Im Check steht ein Eintrag; bei Mangel wird nach der Größe gefragt.</div></div>
+   <div><label>Medizingerät ${hi('geraet')}</label><select onchange="aPatch(${a.id},{geraet:+this.value})"><option value="0" ${a.geraet?'':'selected'}>nein</option><option value="1" ${a.geraet?'selected':''}>ja (erscheint unter „Geräte“)</option></select></div></div></div>
    <h3>Orte im Fahrzeug – je Baureihe (${a.items.length})</h3><div class="muted" style="font-size:13px;margin:-4px 0 6px">Diese Angaben gelten nur für den jeweiligen Ort.</div>`;
   const row=i=>`<tr><td style="min-width:200px">${contSel(i)}${i.hinweis?`<div class="hint" style="margin-top:4px">Hinweis: ${esc(i.hinweis)}</div>`:''}</td>
     <td><input type="number" min="0" style="width:64px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td>
@@ -219,7 +220,7 @@ function aDetail(a){
     const add=opts?`<div class="bar" style="margin:6px 0 0"><b>${its.length?'+ Weiterer Ort':'Hinzufügen'}:</b><select id="addc_${tid}" style="max-width:320px">${opts}</select><input id="adds_${tid}" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addPlace(${a.id},${tid})">${its.length?'Hinzufügen':'In diese Baureihe aufnehmen'}</button></div>`:'<div class="muted">In dieser Baureihe gibt es noch keine Behältnisse.</div>';
     const col=colOf(tid);
     return `<div class="bgrp ${its.length?'':'leer'}" style="--bc:${col}"><div class="bgh"><i class="cdot" style="background:${col}"></i><b>${esc(t.template.name)}</b>${artView==='ort'&&artT===tid?' <span class="badge b-part">im Baum links</span>':''} <span class="muted">(${ty})</span>${its.length?'':' <span class="badge b-part">nicht vorhanden</span>'}</div>`
-      +(its.length?`<div style="overflow:auto"><table class="ptab"><tr><th>Behältnis</th><th>Soll</th><th>Gilt für</th><th>Prüfart</th><th>Verfall</th><th></th></tr>${its.map(row).join('')}</table></div>`:'')+add+'</div>';}).join('');
+      +(its.length?`<div style="overflow:auto"><table class="ptab"><tr><th>Behältnis</th><th>Soll</th><th>Gilt für ${hi('gilt')}</th><th>Prüfart ${hi('pruefart')}</th><th>Verfall</th><th></th></tr>${its.map(row).join('')}</table></div>`:'')+add+'</div>';}).join('');
   if(A.multi&&a.items.length&&miss.length)h+=`<div class="bar"><button onclick="applyAll(${a.id})">In allen Baureihen anwenden</button><span class="muted">Fehlt in: ${miss.map(t=>esc(t.template.name)).join(', ')}. Legt den Artikel dort in das Behältnis mit gleichem Namen (Soll, Prüfart und Verfall werden übernommen). Wo es keins gibt, bleibt er offen.</span></div>`;
   h+=`<div class="bar"><span>Doppelt vorhanden?</span><select id="mrg" style="max-width:260px"><option value="">Zusammenführen mit …</option>${Object.values(A.arts).filter(x=>x.id!==a.id).sort((x,y)=>x.name.localeCompare(y.name,'de')).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><button onclick="merge(${a.id})">Zusammenführen</button><button class="bad" onclick="aDel(${a.id})">Überall entfernen</button></div>`;
   return h;
@@ -251,6 +252,21 @@ function findItem(id){for(const t of A.allT.concat(A.gemT?[A.gemT]:[]))for(const
 
 /* ---------------- Behältnisse ---------------- */
 let selT=null,fzMehr=false,fLuecke=false;
+/* Kurzhilfe: ⓘ neben Feldern; ausführlich unter /hilfe (Datei hilfe/admin.md) */
+const HELP={
+ art:'<b>Art</b> ist nur eine Beschriftung (erscheint im Check und im Prüfprotokoll). Sie steuert nichts. Herausnehmbar macht ein Behältnis erst „Mobil“.',
+ mobil:'<b>Mobil: ja</b> = Tasche, Rucksack oder Mappe, die man aus dem Fahrzeug nimmt. Nur dann wird der Standort im Fahrzeug angezeigt.',
+ standort:'Wo das mobile Behältnis im Fahrzeug liegt, z. B. „Deckenfach“. Wird im Check angezeigt (nur bei „Mobil: ja“).',
+ gilt:'Für welche <b>Fahrzeugtypen</b> der Eintrag im Check erscheint. Mehrere Typen gleichzeitig sind möglich, mindestens einer muss bleiben. Alle angeklickt = „alle“.',
+ groessen:'Kommagetrennt, z. B. „Gr. 3, Gr. 4“. Im Check steht ein Eintrag; bei einem Mangel wird die betroffene Größe abgefragt. Das <b>Soll gilt je Größe</b>.',
+ geraet:'Medizingeräte erscheinen unter „Geräte“ mit einer Übersicht je Baureihe und Fahrzeugtyp.',
+ pruefart:'<b>Menge</b>/<b>Vorhanden</b>: ein Mangel kommt in die Auffüll- und Bestellliste. <b>Funktion</b>/<b>Messwert</b>/<b>Gerätecheck</b>: ein Mangel ist ein Fehler (Fehlerübersicht), es wird nichts nachbestellt.'};
+const hi=k=>`<span class="hi" tabindex="0" role="button" title="Hilfe" onclick="hiTg(event,'${k}')">ⓘ</span>`;
+function hiClose(){document.querySelectorAll('.hipop').forEach(x=>x.remove());}
+function hiTg(e,k){e.preventDefault();e.stopPropagation();hiClose();const r=e.target.getBoundingClientRect(),d=document.createElement('div');d.className='hipop';
+  d.innerHTML=HELP[k]+' <a href="/hilfe" target="_blank">Mehr in der Hilfe</a>';d.style.top=(window.scrollY+r.bottom+6)+'px';d.style.left=Math.max(8,Math.min(window.scrollX+r.left-20,window.innerWidth-350))+'px';document.body.appendChild(d);}
+document.addEventListener('click',e=>{if(!e.target.closest('.hipop'))hiClose();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hiClose();});
 const GREY='#94a3b8',FARBEN=['#2563eb','#16a34a','#ea580c','#9333ea','#0891b2','#db2777','#ca8a04','#475569'];
 const colOf=tid=>{const t=A.tpl[tid];return t&&t.farbe?t.farbe:GREY;};
 const dot=tid=>`<i class="cdot" style="background:${colOf(tid)}"></i>`;
@@ -285,15 +301,15 @@ function vBehaelter(fz){
     const items=T.items.filter(i=>i.container_id===c.id),sibs=kids(c.parent_id||null),ix=sibs.findIndex(x=>x.id===c.id);
     h+=`<h2 style="margin-top:0">${esc(c.pfad)}</h2>
      <div class="grid"><div style="grid-column:1/-1"><label>Name</label><input value="${esc(c.name)}" onchange="cPatch(${c.id},{name:this.value})"></div>
-     ${fz?'':`     <div><label>Art</label><select onchange="cPatch(${c.id},{art:this.value})">${ARTEN.concat(ARTEN.includes(c.art)?[]:[c.art]).filter(a=>a!=='Fahrzeugprüfung'||c.art===a).map(a=>`<option ${a===c.art?'selected':''}>${a}</option>`).join('')}</select></div>
+     ${fz?'':`     <div><label>Art ${hi('art')}</label><select onchange="cPatch(${c.id},{art:this.value})">${ARTEN.concat(ARTEN.includes(c.art)?[]:[c.art]).filter(a=>a!=='Fahrzeugprüfung'||c.art===a).map(a=>`<option ${a===c.art?'selected':''}>${a}</option>`).join('')}</select></div>
      ${giltCont(c,T)}
-     <div><label>Mobil (Tasche/Rucksack/Mappe)</label><select onchange="cPatch(${c.id},{mobil:+this.value})"><option value="0" ${c.mobil?'':'selected'}>nein</option><option value="1" ${c.mobil?'selected':''}>ja</option></select></div>
-     <div style="grid-column:1/-1"><label>Standort im Fahrzeug ${c.mobil?'(wird im Check angezeigt)':''}</label><input value="${esc(c.standort)}" placeholder="z. B. Deckenfach" onchange="cPatch(${c.id},{standort:this.value})"></div>`}</div>
+     <div><label>Mobil (Tasche/Rucksack/Mappe) ${hi('mobil')}</label><select onchange="cPatch(${c.id},{mobil:+this.value})"><option value="0" ${c.mobil?'':'selected'}>nein</option><option value="1" ${c.mobil?'selected':''}>ja</option></select></div>
+     <div style="grid-column:1/-1"><label>Standort im Fahrzeug ${c.mobil?'(wird im Check angezeigt)':''} ${hi('standort')}</label><input value="${esc(c.standort)}" placeholder="z. B. Deckenfach" onchange="cPatch(${c.id},{standort:this.value})"></div>`}</div>
      <div class="bar"><button class="small" ${ix<=0?'disabled':''} onclick="moveCont(${c.id},-1)">▲ nach oben</button><button class="small" ${ix>=sibs.length-1?'disabled':''} onclick="moveCont(${c.id},1)">▼ nach unten</button>
       <input id="nc_sub" placeholder="${fz?'Unterpunkt anlegen, z. B. Beleuchtung':'Unterfach anlegen, z. B. Fach 1'}" style="flex:1;min-width:140px"><button onclick="addCont(${c.id})">${fz?'+ Unterpunkt':'+ Unterfach'}</button><button class="small" onclick="delCont(${c.id})">✕ ${W.e} löschen</button>${fz?'':`<button class="small" onclick="copyDlg(${c.id})">⧉ Kopieren …</button>`}</div>
      <h3>${fz?'Prüfpunkte':'Direkt enthaltene Artikel'} (${items.length})</h3>`;
     const vs=!fz||fzMehr||items.some(i=>i.verfall);
-    h+=items.length?'<div style="overflow:auto;max-height:46vh"><table class="ptab"><tr><th>'+(fz?'Prüfpunkt':'Artikel')+'</th><th>Soll</th><th>Gilt für</th>'+(vs?'<th>Verfall</th>':'')+(fz?'<th></th>':'')+'</tr>'+items.map(i=>{const a=A.arts[i.artikel_id];
+    h+=items.length?'<div style="overflow:auto;max-height:46vh"><table class="ptab"><tr><th>'+(fz?'Prüfpunkt':'Artikel')+'</th><th>Soll</th><th>Gilt für '+hi('gilt')+'</th>'+(vs?'<th>Verfall</th>':'')+(fz?'<th></th>':'')+'</tr>'+items.map(i=>{const a=A.arts[i.artikel_id];
       return `<tr data-sort="item" data-group="${c.id}" data-id="${i.id}"><td><span class="grip" title="Ziehen zum Sortieren">⠿</span>${fz?`<input value="${esc(i.name)}" style="width:calc(100% - 28px)" onchange="iPatch(${i.id},{name:this.value})">`:`<a href="#" onclick="selA=${i.artikel_id};go('artikel');return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}`}</td>${fz?`<td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td>${vs?`<td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td>`:''}<td><button class="small" title="Prüfpunkt löschen" onclick="fzDel(${i.id})">✕</button></td>`:`<td>${i.soll==null?'–':i.soll}</td><td>${giltTxt(i)}</td><td>${i.verfall?'✔':''}</td>`}</tr>`;}).join('')+'</table></div>'+(fz?`<div style="margin:6px 0"><a href="#" class="muted" onclick="fzMehr=!fzMehr;render();return false">${fzMehr?'Verfall-Spalte ausblenden':'Verfall-Spalte einblenden (z. B. Verbandkasten, Feuerlöscher, Plaketten)'}</a></div>`:''):`<div class="muted">${kids(c.id).length?(fz?'':'Dieses Behältnis enthält selbst keine Artikel, nur Unterfächer.'):(fz?'Noch keine Prüfpunkte hinterlegt.':'Noch keine Artikel hinterlegt.')}</div>`;
     h+=fz?`<div class="bar"><b>Neu:</b><input id="nn" placeholder="Prüfpunkt, z. B. Ölstand" style="max-width:240px"><input id="ns" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addToC(${c.id})">Hinzufügen</button></div>`:`<div class="bar"><span class="muted">Artikel werden nur unter „Artikel“ gepflegt (Soll, Gilt für, Verfall, Prüfart) und dort diesem Behältnis zugeordnet. Hier siehst du, was drin ist.</span><button class="small" onclick="go('artikel')">→ Zu den Artikeln</button></div>`;
   }
@@ -657,7 +673,7 @@ function giltCont(c,T){
   const body=cur==='gemischt'
     ?`<span class="gchips">${ty.map(x=>`<button type="button" class="gchip" onclick="setGiltCont(${c.id},'${x}')">${esc(TL[x]||x)}</button>`).join('')}</span><span class="muted" style="font-size:12px;margin-left:6px">gemischt – je Position eingestellt. Klick setzt alle Positionen.</span>`
     :giltChips(cur,ty,(x,sel)=>`giltContTg(${c.id},'${x}')`);
-  return `<div style="grid-column:1/-1"><label>Gilt für (alle Positionen in diesem Behältnis${its.length?', '+its.length:''})</label>${body}</div>`;}
+  return `<div style="grid-column:1/-1"><label>Gilt für (alle Positionen in diesem Behältnis${its.length?', '+its.length:''}) ${hi('gilt')}</label>${body}</div>`;}
 function giltContTg(cid,x){const T=A.templates.find(t=>t.template.id===A.cmap[cid].template_id)||A.gemT,ty=T.template.typen.split(','),s=subIds(cid),its=T.items.filter(i=>s.has(i.container_id));
   const set=new Set(its.map(i=>i.gueltig)),cur=set.size===1?[...set][0]:'alle',sel=cur==='alle'?ty:cur.split(',');const n=giltNext(sel,x,ty);if(!n)return;setGiltCont(cid,n.join(','));}
 async function setGiltCont(cid,v){

@@ -83,7 +83,7 @@ function avHtml(cls){const ini=(ME.name||'?').split(/\\s+/).filter(Boolean).map(
 function showWho(){const w=$('#who');if(!w)return;
   w.innerHTML=`<div class="um"><button id="umb" aria-haspopup="true" aria-expanded="false" onclick="umTg(event)">${avHtml()}<span class="nm">${esc(ME.name)}</span><span class="car">▾</span></button>
   <div class="umm" id="umm" hidden><div class="hd">${avHtml()}<div><b>${esc(ME.name)}</b><span>${esc(ME.rolle_name)}</span></div></div>
-  ${ME.lokal?'<a href="#" onclick="chgPw();return false">Passwort ändern</a>':''}<a href="/logout">Abmelden</a></div></div>`;}
+  <a href="/hilfe">Hilfe</a>${ME.lokal?'<a href="#" onclick="chgPw();return false">Passwort ändern</a>':''}<a href="/logout">Abmelden</a></div></div>`;}
 function umTg(e){e.stopPropagation();const m=$('#umm'),b=$('#umb'),on=m.hidden;m.hidden=!on;b.classList.toggle('on',on);b.setAttribute('aria-expanded',on);}
 document.addEventListener('click',e=>{const m=$('#umm');if(m&&!m.hidden&&!m.contains(e.target)){m.hidden=true;$('#umb').classList.remove('on');}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('#umm');if(m&&!m.hidden){m.hidden=true;$('#umb').classList.remove('on');}}});

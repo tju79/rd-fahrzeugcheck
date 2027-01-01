@@ -2,6 +2,10 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.32.0 – 2027-01-01
+- Neue Hilfeseite unter „Hilfe“ im Benutzermenü (Adresse /hilfe): Grundprinzip (Baureihe, Behältnis, Artikel, Ort, Fahrzeugprüfung) und aufklappbare FAQ für die Konfiguration. Die Texte liegen als Markdown-Datei `hilfe/admin.md` im Projekt und werden mit der App ausgeliefert
+- Kurzhilfe ⓘ in der Konfiguration neben Art, Mobil, Standort, Gilt für, Größen, Medizingerät und Prüfart; Klick zeigt zwei Sätze, Esc oder Klick daneben schließt
+
 ## 0.31.0 – 2027-01-01
 - Artikel → „Nach Ort“ zeigt standardmäßig den Baum **einer einzelnen Baureihe**: genau deren Behältnisse in der Reihenfolge der Behältnis-Ansicht, Zähler stimmen je Baureihe. Oben steht ein Kontextband mit Farbe und Auswahl der Baureihe. „Alle Baureihen“ bleibt wählbar (Orte mit gleichem Namen werden dann nur nach Namen zusammengefasst, mit Warnhinweis)
 - Neue Gruppe „Nicht in dieser Baureihe“ am Ende des Baums: Artikel, die es in der gewählten Baureihe noch nicht gibt, mit Knopf „+ aufnehmen“ (Behältnis, Soll, Gilt für) – praktisch für den Aufbau neuer Baureihen

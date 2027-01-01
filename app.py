@@ -5,6 +5,7 @@ import sqlite3
 from flask import Flask, abort, g, jsonify, redirect, render_template_string, request
 
 import auth
+import hilfe
 import icons
 import mailer
 import seed
@@ -406,6 +407,19 @@ def need_of(item, res):
 
 
 # ------------------------------------------------------------------ Seiten
+
+HILFE_PAGE_T = PAGE_HEAD + """<style>.faq{background:#fff;border:1px solid var(--line);border-radius:10px;margin:8px 0;padding:0 14px}.faq summary{cursor:pointer;font-weight:600;padding:12px 0}.faq .ans{padding:0 0 10px}.hilfe code{background:#eef1f5;padding:1px 5px;border-radius:4px}.hilfe{max-width:860px}</style>
+<div class="hilfe"><p><a href="/admin">← Zur Konfiguration</a></p>{{ body|safe }}</div>
+</main><footer class="ver">Fahrzeugcheck · Version {{ ver.version }} · Build {{ ver.build }}</footer></body></html>"""
+
+
+@app.get("/hilfe")
+def hilfe_seite():
+    body = hilfe.render("admin")
+    if body is None:
+        abort(404)
+    return render_template_string(HILFE_PAGE_T, body=body)
+
 
 @app.get("/favicon.svg")
 def favicon_svg():
