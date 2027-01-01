@@ -196,6 +196,11 @@ def init_db():
     if fz:
         con.execute("UPDATE item SET pruefart='Funktion', soll=NULL WHERE pruefart='Menge' AND verfall=0 AND container_id IN (%s)" % ",".join(map(str, fz)))
         con.commit()
+    try:
+        con.execute("ALTER TABLE benutzer ADD COLUMN foto TEXT")
+        con.commit()
+    except sqlite3.OperationalError:
+        pass
     for _tab, _col in (("artikel", "groessen"), ("result", "groesse")):
         try:
             con.execute("ALTER TABLE %s ADD COLUMN %s TEXT DEFAULT ''" % (_tab, _col))

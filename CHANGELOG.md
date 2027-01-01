@@ -2,6 +2,10 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.29.0 – 2027-01-01
+- Benutzermenü oben rechts: Statt „Passwort ändern · Abmelden“ steht dort ein Eintrag mit Bild (oder Initialen) und Name. Ein Klick öffnet ein Menü mit Name, Rolle, „Passwort ändern“ (nur bei Konten mit Passwort) und „Abmelden“; schließt mit Klick daneben oder Esc
+- Office-365-Anmeldung übernimmt das Profilfoto (Microsoft Graph, Berechtigung „User.Read“, die in der App-Registrierung meist schon vorhanden ist). Ohne Foto erscheinen Initialen in einer vom Namen abhängigen Farbe
+
 ## 0.28.0 – 2026-12-26
 - Größen/Varianten am Artikel (Konfiguration → Artikel, Feld „Größen / Varianten“, kommagetrennt, z. B. „Gr. 3, Gr. 4, Gr. 5“): Der Check zeigt nur einen Eintrag mit allen Größen. Bei „OK“ wird nichts weiter gefragt, bei einem Mangel (Fehlt, Zu wenig, Abgelaufen, Defekt) muss die betroffene Größe angetippt werden (mehrere möglich). Das Soll gilt je Größe: fehlen zwei Größen bei „je 1“, ist der Bedarf 2
 - Die Größe steht im Namen in der Auffüllliste, Resteliste, Bestellung, Fehlerübersicht und im Prüfprotokoll (z. B. „Larynxtubus (Gr. 4)“). In der Sammelbestellung stehen gleiche Größenkombinationen zusammen. Artikel ohne Größen verhalten sich wie bisher

@@ -6,6 +6,15 @@ body{margin:0;font:18px/1.35 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-
 header.top{background:var(--red);color:#fff;padding:10px 16px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
 header.top a{color:#fff;text-decoration:none;font-weight:600}
 header.top .sp{flex:1}
+.um{position:relative}.um>button{background:transparent;border:0;color:#fff;display:flex;align-items:center;gap:9px;padding:3px 8px 3px 3px;border-radius:999px;cursor:pointer;min-height:0;font:inherit}
+.um>button:hover,.um>button.on{background:rgba(255,255,255,.18)}
+.av{width:34px;height:34px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;color:#fff;background:#8a1b2c;border:2px solid rgba(255,255,255,.85);object-fit:cover;flex:none}
+.um .nm{font-weight:600}.um .car{font-size:11px;opacity:.85}
+.umm{position:absolute;right:0;top:calc(100% + 8px);min-width:250px;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:20;overflow:hidden}
+.umm .hd{display:flex;gap:12px;align-items:center;padding:14px;border-bottom:1px solid var(--line)}.umm .hd .av{width:44px;height:44px;font-size:17px;border-color:var(--line)}
+.umm .av{color:#fff}.umm .hd b{display:block}.umm .hd span{font-size:13px;color:var(--mut)}
+.umm a{display:block;padding:11px 16px;color:var(--ink)!important;font-weight:500!important}.umm a:hover{background:#f3f4f6}
+@media(max-width:600px){.um .nm{display:none}}
 main{max-width:1100px;margin:0 auto;padding:14px}
 h1{font-size:22px;margin:6px 0 12px}h2{font-size:19px;margin:18px 0 8px}h3{font-size:16px;margin:14px 0 6px;color:var(--mut);font-weight:600}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
@@ -68,7 +77,16 @@ function myName(ask){if(window.ME&&ME.name)return ME.name;let n=localStorage.get
   if(!n&&ask!==false){n=(prompt('Name der Erfassungsperson:')||'').trim();if(n)localStorage.setItem('rd_name',n);}
   return n;}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3500);}
-function showWho(){const w=$('#who');if(w){w.innerHTML='<b>'+esc(ME.name)+'</b> ('+esc(ME.rolle_name)+') · <a href="#" onclick="chgPw();return false">Passwort ändern</a> · <a href="/logout">Abmelden</a>';}}
+function avHtml(cls){const ini=(ME.name||'?').split(/\\s+/).filter(Boolean).map(x=>x[0]).slice(0,2).join('').toUpperCase();
+  let h=0;for(const c of ME.name||'')h=(h*31+c.charCodeAt(0))%360;
+  return ME.foto?`<img class="av ${cls||''}" src="/api/me/foto" alt="">`:`<span class="av ${cls||''}" style="background:hsl(${h},45%,32%)">${esc(ini)}</span>`;}
+function showWho(){const w=$('#who');if(!w)return;
+  w.innerHTML=`<div class="um"><button id="umb" aria-haspopup="true" aria-expanded="false" onclick="umTg(event)">${avHtml()}<span class="nm">${esc(ME.name)}</span><span class="car">▾</span></button>
+  <div class="umm" id="umm" hidden><div class="hd">${avHtml()}<div><b>${esc(ME.name)}</b><span>${esc(ME.rolle_name)}</span></div></div>
+  ${ME.lokal?'<a href="#" onclick="chgPw();return false">Passwort ändern</a>':''}<a href="/logout">Abmelden</a></div></div>`;}
+function umTg(e){e.stopPropagation();const m=$('#umm'),b=$('#umb'),on=m.hidden;m.hidden=!on;b.classList.toggle('on',on);b.setAttribute('aria-expanded',on);}
+document.addEventListener('click',e=>{const m=$('#umm');if(m&&!m.hidden&&!m.contains(e.target)){m.hidden=true;$('#umb').classList.remove('on');}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){const m=$('#umm');if(m&&!m.hidden){m.hidden=true;$('#umb').classList.remove('on');}}});
 async function chgPw(){const alt=prompt('Bisheriges Passwort:');if(alt==null)return;const neu=prompt('Neues Passwort (mind. 8 Zeichen):');if(neu==null)return;
   try{await api('/api/me/passwort',{alt,neu});toast('Passwort geändert');}catch(e){alert(e.message);}}
 """

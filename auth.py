@@ -9,7 +9,7 @@ import time
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
-from flask import abort, g, jsonify, redirect, render_template_string, request, session
+from flask import Response, abort, g, jsonify, redirect, render_template_string, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 ROLLEN = {"pruefer": 1, "leitung": 2, "admin": 3}
@@ -62,6 +62,17 @@ def _post_form(url, data):
         return json.loads(r.read().decode())
 
 
+def _get_photo(access_token):
+    """Profilfoto des angemeldeten Benutzers aus Microsoft Graph (klein); None, wenn keines vorhanden ist."""
+    try:
+        req = Request("https://graph.microsoft.com/v1.0/me/photos/96x96/$value", headers={"Authorization": "Bearer " + access_token})
+        with urlopen(req, timeout=10) as r:
+            data = r.read(200_000)
+        return data if data[:3] == b"\xff\xd8\xff" or data[:4] == b"\x89PNG" else None
+    except Exception:
+        return None
+
+
 def _jwt_payload(tok):
     p = tok.split(".")[1]
     return json.loads(base64.urlsafe_b64decode(p + "=" * (-len(p) % 4)))
@@ -98,7 +109,7 @@ def register(app, q, q1, ex, db, get_setting, set_setting):
         if not u:
             return None
         return {"id": u["id"], "username": u["username"], "name": u["name"], "rolle": u["rolle"],
-                "rolle_name": ROLLEN_NAME[u["rolle"]]}
+                "rolle_name": ROLLEN_NAME[u["rolle"]], "foto": bool(u.get("foto")), "lokal": bool(u.get("pw_hash"))}
 
     @app.context_processor
     def ctx():
@@ -199,7 +210,7 @@ def register(app, q, q1, ex, db, get_setting, set_setting):
         session["ms_next"] = safe_next(request.args.get("next", "/"))
         return redirect("https://login.microsoftonline.com/%s/oauth2/v2.0/authorize?%s" % (MS_TENANT, urlencode({
             "client_id": MS_CLIENT, "response_type": "code", "redirect_uri": BASE_URL + "/login/microsoft/callback",
-            "response_mode": "query", "scope": "openid profile email", "state": session["ms_state"], "nonce": session["ms_nonce"]})))
+            "response_mode": "query", "scope": "openid profile email User.Read", "state": session["ms_state"], "nonce": session["ms_nonce"]})))
 
     @app.get("/login/microsoft/callback")
     def ms_callback():
@@ -224,6 +235,8 @@ def register(app, q, q1, ex, db, get_setting, set_setting):
         nxt = session.get("ms_next", "/")
         if not u:
             return login_error("Für %s gibt es kein Konto. Bitte beim Administrator anlegen lassen (Benutzername = Microsoft-E-Mail)." % mail)
+        foto = _get_photo(tok.get("access_token", "")) if tok.get("access_token") else None
+        ex("UPDATE benutzer SET foto=? WHERE id=?", (base64.b64encode(foto).decode() if foto else None, u["id"]))
         session.clear(); session.permanent = True
         session["uid"], session["fp"] = u["id"], fingerprint(u)
         return redirect(nxt)
@@ -236,6 +249,14 @@ def register(app, q, q1, ex, db, get_setting, set_setting):
     @app.get("/api/me")
     def api_me():
         return jsonify(public(current()))
+
+    @app.get("/api/me/foto")
+    def api_me_foto():
+        u = current()
+        if not u or not u.get("foto"):
+            abort(404)
+        raw = base64.b64decode(u["foto"])
+        return Response(raw, mimetype="image/png" if raw[:4] == b"\x89PNG" else "image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
     @app.post("/api/me/passwort")
     def api_me_pw():
