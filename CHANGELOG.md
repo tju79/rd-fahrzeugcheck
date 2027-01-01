@@ -2,6 +2,9 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.30.2 – 2027-01-01
+- Fahrzeugprüfung: Beim Umbenennen oder Löschen eines Prüfpunkts bleibt kein Artikel ohne Ort mehr unter „Artikel“ zurück. Bereits vorhandene Reste (Eintrag „noch kein Ort“) lassen sich dort mit „Überall entfernen“ löschen
+
 ## 0.30.1 – 2027-01-01
 - Behältnis-Auswahllisten (Artikel → Orte im Fahrzeug, Gerät platzieren) stehen jetzt in der Reihenfolge der Behältnis-Ansicht: Oberebene nach Sortierung, darunter ihre Unterfächer, statt durcheinander
 

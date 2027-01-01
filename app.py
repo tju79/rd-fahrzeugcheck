@@ -1665,6 +1665,8 @@ def api_item(iid):
         abort(404)
     if d.get("name"):
         ex("UPDATE item SET artikel_id=? WHERE id=?", (find_artikel(d["name"].strip()), iid))
+        if it["artikel_id"] and not q1("SELECT 1 AS x FROM item WHERE artikel_id=?", (it["artikel_id"],)):
+            ex("DELETE FROM artikel WHERE id=?", (it["artikel_id"],))  # beim Umbenennen eines Prüfpunkts bleibt kein verwaister Artikel zurück
     if "kategorie" in d:
         aid = q1("SELECT artikel_id FROM item WHERE id=?", (iid,))["artikel_id"]
         if not q1("SELECT 1 AS x FROM kategorie WHERE name=?", (d["kategorie"],)):
@@ -1811,7 +1813,11 @@ def _item_weg(iid):
     if q1("SELECT 1 AS x FROM result WHERE item_id=? UNION SELECT 1 FROM refill WHERE item_id=? UNION SELECT 1 FROM fehler_status WHERE item_id=?", (iid, iid, iid)):
         ex("UPDATE item SET aktiv=0 WHERE id=?", (iid,))
     else:
+        aid = (q1("SELECT artikel_id FROM item WHERE id=?", (iid,)) or {}).get("artikel_id")
         ex("DELETE FROM item WHERE id=?", (iid,))
+        # Prüfpunkte legen einen Artikel an; ohne weitere Verwendung bleibt keine Karteileiche unter „Artikel“ zurück
+        if aid and not q1("SELECT 1 AS x FROM item WHERE artikel_id=?", (aid,)):
+            ex("DELETE FROM artikel WHERE id=?", (aid,))
 
 
 def _leere_fz_conts(tid):
