@@ -35,6 +35,9 @@ Damit die Maske in jeder Baureihe gleich aussieht. Das Feld ist dort nur eine An
 - **Messwert**: Wie Funktion, zusätzlich wird ein Wert eingetragen (z. B. Druck in bar).
 - **Gerätecheck**: Für Geräte, wie Funktion: Ein Mangel ist ein Fehler.
 
+### Was steht im Check unter dem Namen eines Punkts?
+Nur der **Hinweis**, falls du einen eingetragen hast (Feld „Hinweis“ beim Prüfpunkt oder beim Ort eines Artikels), dazu ein erfasstes Verfallsdatum oder eine Bemerkung. Ohne Hinweis gibt es keine Zeile. Die Prüfart wird dem Prüfer nicht angezeigt, er sieht an den Knöpfen und Feldern, was zu tun ist.
+
 ### Was bewirkt „Verfall“?
 Bei Artikeln mit Verfall muss im Check das kürzeste Verfallsdatum eingetragen werden. Läuft es innerhalb des eingestellten Vorlaufs ab, wird der Artikel als „abgelaufen“ erfasst. Die Vorlaufzeit stellst du unter „Einstellungen“ ein. In der Fahrzeugprüfung ist die Spalte ausgeblendet und erscheint bei Bedarf (z. B. Verbandkasten, Feuerlöscher, Plaketten).
 

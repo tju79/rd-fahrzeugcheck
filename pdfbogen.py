@@ -132,8 +132,6 @@ def _rows_for(top, kids, by_c, kat_liste):
             soll = it["soll"]
             nm = esc(it["name"]) + (' <font size="7" color="#5f6b7a">(optional)</font>' if it.get("optional") else "")
             hint = []
-            if pa in ("Funktion", "Gerätecheck"):
-                hint.append("Funktion prüfen" if pa == "Funktion" else "Gerätecheck")
             h = str(it.get("hinweis") or "")
             # interne Datenpflege-Notizen (aufgelöste „je N“-Zeilen, offene Fragen K1…) gehören nicht auf den Bogen
             if h and not h.startswith("~") and "aufgelöst" not in h and not re.search(r"\(K\d+", h):

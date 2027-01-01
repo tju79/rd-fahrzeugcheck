@@ -158,6 +158,14 @@ async function poll(){
 const topItems=t=>S.items.filter(i=>i.top==t);
 const answered=t=>topItems(t).filter(i=>S.results[i.id]).length;
 const claimOf=t=>S.claims.find(c=>c.container_id==t);
+function hintLine(it,r,by){
+  const h=String(it.hinweis||''),p=[];
+  // interne Datenpflege-Notizen gehören nicht in den Check
+  if(h&&!h.startsWith('~')&&!h.includes('aufgelöst')&&!/\\(K\\d+/.test(h))p.push(esc(h));
+  if(r&&r.verfall_datum)p.push('Verfall '+esc(r.verfall_datum));
+  if(r&&r.bemerkung)p.push('„'+esc(r.bemerkung)+'“');
+  const b=by||'';
+  return (p.length||b)?`<div class="hint">${p.join(' · ')}${b}</div>`:'';}
 function row(it){
   const r=S.results[it.id],st=r?r.status:null,o=!!open[it.id],closed=S.check.status!=='offen';
   const cls='row'+(st==='ok'?' ok':st==='na'?' na':st?' bad':'');
@@ -168,7 +176,7 @@ function row(it){
   let badge='';
   if(st&&st!=='ok')badge=`<span class="badge ${st==='na'?'b-warn':'b-bad'}">${ST[st]}${r.ist!=null&&st==='zu_wenig'?' ('+r.ist+')':''}</span> `;
   const by=r&&r.bearbeiter?`<span class="hint"> · ${esc(r.bearbeiter)}</span>`:'';
-  let h=`<div class="${cls}"><div class="soll">${it.soll!=null?it.soll+'×':'·'}</div><div><div class="name">${esc(it.name)} ${badge}</div>${it.groessen?`<div class="hint">Größen: ${esc(it.groessen)}${r&&r.groesse?' · betroffen: <b>'+esc(r.groesse)+'</b>':''}</div>`:''}<div class="hint">${esc(it.pruefart)}${it.hinweis?' · '+esc(it.hinweis):''}${r&&r.verfall_datum?' · Verfall '+esc(r.verfall_datum):''}${r&&r.bemerkung?' · „'+esc(r.bemerkung)+'“':''}${by}</div></div>`;
+  let h=`<div class="${cls}"><div class="soll">${it.soll!=null?it.soll+'×':'·'}</div><div><div class="name">${esc(it.name)} ${badge}</div>${it.groessen?`<div class="hint">Größen: ${esc(it.groessen)}${r&&r.groesse?' · betroffen: <b>'+esc(r.groesse)+'</b>':''}</div>`:''}${hintLine(it,r,by)}</div>`;
   h+=`<div class="acts">${inl}`;
   if(!closed){
     h+=`<button class="good" onclick="quickOk(${it.id})">✔ OK</button><button class="${st&&st!=='ok'&&st!=='na'?'bad':''}" onclick="toggle(${it.id})">Mangel</button>`;

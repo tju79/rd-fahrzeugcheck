@@ -2,6 +2,11 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.32.1 – 2027-01-01
+- Check: Die graue Zeile unter dem Namen zeigt nicht mehr die Prüfart („Funktion“, „Menge“ …), sondern nur noch einen optionalen **Hinweis**. Ohne Hinweis entfällt die Zeile. Interne Datenpflege-Notizen werden nicht mehr angezeigt
+- Konfiguration: Neues Feld „Hinweis“ bei den Prüfpunkten der Fahrzeugprüfung und bei den Orten eines Artikels (gilt je Ort). Bestehende Hinweise bleiben erhalten
+- Papier-Prüfbogen (PDF): der Zusatz „Funktion prüfen“/„Gerätecheck“ entfällt, es erscheint nur der Hinweis
+
 ## 0.32.0 – 2027-01-01
 - Neue Hilfeseite unter „Hilfe“ im Benutzermenü (Adresse /hilfe): Grundprinzip (Baureihe, Behältnis, Artikel, Ort, Fahrzeugprüfung) und aufklappbare FAQ für die Konfiguration. Die Texte liegen als Markdown-Datei `hilfe/admin.md` im Projekt und werden mit der App ausgeliefert
 - Kurzhilfe ⓘ in der Konfiguration neben Art, Mobil, Standort, Gilt für, Größen, Medizingerät und Prüfart; Klick zeigt zwei Sätze, Esc oder Klick daneben schließt
