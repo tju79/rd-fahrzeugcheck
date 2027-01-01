@@ -21,7 +21,7 @@ EXTRA_CSS = """
 .pane{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px}
 .list{max-height:68vh;overflow:auto;margin-top:8px;border-top:1px solid var(--line)}
 .li{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;padding:9px 8px;border-bottom:1px solid var(--line);cursor:pointer}
-.li:hover{background:#f4f6f9}.li.sel{background:#e8f0fd;box-shadow:inset 4px 0 0 var(--blue)}
+.li:hover{background:#f4f6f9}.li.sel{background:#dbe8fd;box-shadow:inset 7px 0 0 var(--blue);font-weight:700;outline:2px solid #9dbbf0;outline-offset:-2px}
 .li .n{flex:1 1 170px;font-weight:600}.li .m{font-size:13px;color:var(--mut);white-space:nowrap}
 .lrow{display:flex;gap:8px;align-items:center;padding:5px 0;border-top:1px solid var(--line)}.lrow:first-of-type{border-top:0}.lrow input,.lrow select{margin:0}.lrow .grow{flex:1;min-width:140px}.lrow .num{min-width:84px;text-align:right}.lrow button.small{min-height:40px}
 .chipbar{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
@@ -39,6 +39,11 @@ EXTRA_CSS = """
 .ptab select,.ptab input{min-height:34px;padding:4px 6px;font-size:14px}.ptab select{min-width:120px}
 main{max-width:1600px!important}
 .badge{white-space:nowrap}
+.ctx{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-left:10px solid var(--bc);border-radius:10px;padding:8px 14px;margin:0 0 12px}.ctx .sw{display:none}.ctxm{min-width:220px}.ctxm select{margin:2px 0 0;font-weight:700;min-height:38px}.ctxl{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}.ctxt{flex:1;color:var(--ink);font-size:14px}.ctxa{font-size:13px}.cdot{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:middle;margin-right:5px}.swatches{display:inline-flex;gap:6px;flex-wrap:wrap}.swatches button{width:28px;height:28px;min-height:0;padding:0;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line);cursor:pointer}.swatches button.on{box-shadow:0 0 0 3px var(--ink)}
+.adhead{position:sticky;top:0;z-index:3;background:#fff;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 0;border-bottom:2px solid var(--line);margin-bottom:10px}.allbox{background:#f4f6f9;border:1px dashed #b8c1cc;border-radius:10px;padding:8px 12px 10px;margin-bottom:6px}.allh{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);font-weight:700}.bgrp{border:1px solid var(--line);border-left:8px solid var(--bc);border-radius:10px;padding:8px 10px 10px;margin:10px 0;background:#fff}.bgrp.leer{background:#fafbfc;border-style:dashed;border-left-style:solid}.bgh{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:4px}
+.tph{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.tpc summary{cursor:pointer;color:var(--mut);margin-top:8px;font-size:14px}.tpc.dragging{opacity:.5}
+.ptab .gchip{padding:2px 8px;font-size:12px;min-height:28px}.ptab .gchips{gap:3px}
+.gchips{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center}.gchip{min-height:32px;padding:3px 10px;border:1px solid var(--line);border-radius:16px;background:#fff;color:#555;font-size:13px;font-weight:600;cursor:pointer}.gchip.on{background:#e9f2ff;border-color:#2c6fd1;color:#1d4f9c}
 .place{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0;background:#fafbfc}
 .place .g{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:flex-end}
 .place .g>div{flex:1 1 130px;min-width:0}
@@ -108,7 +113,7 @@ function derive(){
   for(const id of fzA)if(A.arts[id]&&!A.arts[id].items.length)delete A.arts[id];
   for(const a of Object.values(A.arts)){a.tpls=new Set(a.items.map(i=>i.template_id));a.alle=A.types.every(t=>a.types.has(t))&&A.templates.every(t=>a.tpls.has(t.template.id));}
 }
-function typesOf(i){const t=A.tpl[i.template_id];return i.gueltig==='alle'?t.typen.split(','):[i.gueltig];}
+function typesOf(i){const t=A.tpl[i.template_id];return i.gueltig==='alle'?t.typen.split(','):i.gueltig.split(',');}
 const gl=a=>!a.items.length?'noch kein Ort':a.alle?'Alle Fahrzeuge':(A.multi&&a.tpls.size<A.templates.length?'in '+a.tpls.size+' von '+A.templates.length+' Baureihen':'nur '+[...a.types].map(t=>TL[t]||t).join(' + '));
 function render(){
   if(!VIEWS[tab])tab='typen';
@@ -182,38 +187,64 @@ async function saveArt(){const n=($('#na_n').value||'').trim();if(!n)return aler
     newArt=false;q='';fGilt='';fKat='';fVerf=false;fMehr=false;selA=r.id;await reload();toast('Artikel angelegt');}catch(e){alert(e.message);}}
 function keepFocus(el){const p=el.selectionStart;render();const n=$('#srch');n.focus();n.setSelectionRange(p,p);}
 function aDetail(a){
-  let h=`<h2 style="margin-top:0">${esc(a.name)} ${a.alle?'<span class="badge b-all">Alle Fahrzeuge</span>':'<span class="badge b-part">'+esc(gl(a))+'</span>'}</h2>
-   <div class="muted">Änderungen an Name, Kategorie und Bestellnummer gelten für <b>alle</b> Orte dieses Artikels.</div>
-   <div class="grid" style="margin-top:6px"><div><label>Name</label><input value="${esc(a.name)}" onchange="aPatch(${a.id},{name:this.value})"></div>
-   <div><label>Kategorie</label><select onchange="aPatch(${a.id},{kategorie:this.value})">${KATS.map(k=>`<option ${k===a.kategorie?'selected':''}>${esc(k)}</option>`).join('')}</select></div>
+  const nB=new Set(a.items.map(i=>i.template_id)).size;
+  let h=`<div class="adhead"><h2 style="margin:0">${esc(a.name)}</h2> ${a.alle?'<span class="badge b-all">Alle Fahrzeuge</span>':'<span class="badge b-part">'+esc(gl(a))+'</span>'}<span class="muted" style="font-size:13px">${a.items.length} Ort(e) in ${nB} Baureihe(n)</span></div>
+   <div class="allbox"><div class="allh">Gilt für alle Orte dieses Artikels</div>
+   <div class="grid"><div><label>Name</label><input value="${esc(a.name)}" onchange="aPatchC(${a.id},'name',this.value,this)"></div>
+   <div><label>Kategorie</label><select onchange="aPatchC(${a.id},'kategorie',this.value,this)">${KATS.map(k=>`<option ${k===a.kategorie?'selected':''}>${esc(k)}</option>`).join('')}</select></div>
    <div><label>Bestellnummer / PZN</label><input value="${esc(a.bestellnr)}" onchange="aPatch(${a.id},{bestellnr:this.value})"></div>
    <div class="f2"><label>Größen / Varianten (kommagetrennt, leer = keine)</label><input value="${esc(a.groessen||'')}" placeholder="z. B. Gr. 3, Gr. 4, Gr. 5" onchange="aPatch(${a.id},{groessen:this.value})"><div class="muted" style="font-size:13px">Das Soll gilt dann <b>je Größe</b>. Im Check steht ein Eintrag; bei Mangel wird nach der Größe gefragt.</div></div>
-   <div><label>Medizingerät</label><select onchange="aPatch(${a.id},{geraet:+this.value})"><option value="0" ${a.geraet?'':'selected'}>nein</option><option value="1" ${a.geraet?'selected':''}>ja (erscheint unter „Geräte“)</option></select></div></div>
-   <h3>Orte im Fahrzeug (${a.items.length})</h3>`;
-  const pc=i=>`<div class="place"><div class="g"><div class="f2"><label>Behältnis</label>${contSel(i)}</div>
-    <div><label>Soll</label><input type="number" min="0" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></div>
-    <div><label>Gilt für</label>${giltSel(i)}</div>
-    <div><label>Prüfart</label><select onchange="iPatch(${i.id},{pruefart:this.value})">${PRUEF.map(p=>`<option ${p===i.pruefart?'selected':''}>${p}</option>`).join('')}</select></div>
-    <div class="ck"><label><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})">Verfall</label><button class="small" title="Nur diesen Ort entfernen" onclick="iDel(${i.id})">✕ entfernen</button></div></div>
-    ${i.hinweis?`<div class="hint" style="margin-top:6px">Hinweis: ${esc(i.hinweis)}</div>`:''}</div>`;
+   <div><label>Medizingerät</label><select onchange="aPatch(${a.id},{geraet:+this.value})"><option value="0" ${a.geraet?'':'selected'}>nein</option><option value="1" ${a.geraet?'selected':''}>ja (erscheint unter „Geräte“)</option></select></div></div></div>
+   <h3>Orte im Fahrzeug – je Baureihe (${a.items.length})</h3><div class="muted" style="font-size:13px;margin:-4px 0 6px">Diese Angaben gelten nur für den jeweiligen Ort.</div>`;
+  const row=i=>`<tr><td style="min-width:200px">${contSel(i)}${i.hinweis?`<div class="hint" style="margin-top:4px">Hinweis: ${esc(i.hinweis)}</div>`:''}</td>
+    <td><input type="number" min="0" style="width:64px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td>
+    <td>${giltSel(i)}</td>
+    <td><select onchange="iPatch(${i.id},{pruefart:this.value})">${PRUEF.map(p=>`<option ${p===i.pruefart?'selected':''}>${p}</option>`).join('')}</select></td>
+    <td style="text-align:center"><input type="checkbox" title="Verfall" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td>
+    <td><button class="small" title="Nur diesen Ort entfernen" onclick="iDel(${i.id})">✕</button></td></tr>`;
   const miss=A.templates.filter(t=>!a.items.some(i=>i.template_id===t.template.id));
   h+=A.templates.map(t=>{const tid=t.template.id,its=a.items.filter(i=>i.template_id===tid),ty=t.template.typen.split(',').map(x=>TL[x]||x).join(' + ');
     const opts=t.containers.filter(c=>!isFzPr(c)).map(c=>`<option value="${c.id}">${esc(c.pfad)}</option>`).join('');
-    const add=opts?`<div class="bar"><b>${its.length?'Weiterer Ort':'Hinzufügen'}:</b><select id="addc_${tid}" style="max-width:320px">${opts}</select><input id="adds_${tid}" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addPlace(${a.id},${tid})">${its.length?'Hinzufügen':'In diese Baureihe aufnehmen'}</button></div>`:'<div class="muted">In dieser Baureihe gibt es noch keine Behältnisse.</div>';
-    return (A.multi?`<h4 class="bh">${esc(t.template.name)} <span class="muted">(${ty})</span> ${its.length?'':'<span class="badge b-part">nicht vorhanden</span>'}</h4>`:'')+its.map(pc).join('')+add;}).join('');
-  if(A.multi&&a.items.length&&miss.length)h+=`<div class="bar"><button onclick="applyAll(${a.id})">In allen Baureihen anwenden</button><span class="muted">Legt den Artikel in den Baureihen ohne diesen Artikel in das Behältnis mit gleichem Namen (Soll, Prüfart und Verfall werden übernommen). Wo es keins gibt, bleibt er offen.</span></div>`;
+    const add=opts?`<div class="bar" style="margin:6px 0 0"><b>${its.length?'+ Weiterer Ort':'Hinzufügen'}:</b><select id="addc_${tid}" style="max-width:320px">${opts}</select><input id="adds_${tid}" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addPlace(${a.id},${tid})">${its.length?'Hinzufügen':'In diese Baureihe aufnehmen'}</button></div>`:'<div class="muted">In dieser Baureihe gibt es noch keine Behältnisse.</div>';
+    const col=colOf(tid);
+    return `<div class="bgrp ${its.length?'':'leer'}" style="--bc:${col}"><div class="bgh"><i class="cdot" style="background:${col}"></i><b>${esc(t.template.name)}</b> <span class="muted">(${ty})</span>${its.length?'':' <span class="badge b-part">nicht vorhanden</span>'}</div>`
+      +(its.length?`<div style="overflow:auto"><table class="ptab"><tr><th>Behältnis</th><th>Soll</th><th>Gilt für</th><th>Prüfart</th><th>Verfall</th><th></th></tr>${its.map(row).join('')}</table></div>`:'')+add+'</div>';}).join('');
+  if(A.multi&&a.items.length&&miss.length)h+=`<div class="bar"><button onclick="applyAll(${a.id})">In allen Baureihen anwenden</button><span class="muted">Fehlt in: ${miss.map(t=>esc(t.template.name)).join(', ')}. Legt den Artikel dort in das Behältnis mit gleichem Namen (Soll, Prüfart und Verfall werden übernommen). Wo es keins gibt, bleibt er offen.</span></div>`;
   h+=`<div class="bar"><span>Doppelt vorhanden?</span><select id="mrg" style="max-width:260px"><option value="">Zusammenführen mit …</option>${Object.values(A.arts).filter(x=>x.id!==a.id).sort((x,y)=>x.name.localeCompare(y.name,'de')).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><button onclick="merge(${a.id})">Zusammenführen</button><button class="bad" onclick="aDel(${a.id})">Überall entfernen</button></div>`;
   return h;
 }
+async function aPatchC(id,key,val,el){
+  const a=A.arts[id];if(!a)return;if(val===a[key])return;
+  const n=new Set(a.items.map(i=>i.template_id)).size;
+  if(a.items.length>1||n>1){
+    const was=key==='name'?a.name:a.kategorie;
+    if(!await askYN('<b>'+(key==='name'?'Name':'Kategorie')+'</b> von „'+esc(a.name)+'“ ändern: <b>'+esc(was)+'</b> → <b>'+esc(val)+'</b>?<br><span class="muted" style="font-size:14px">Das gilt für alle '+a.items.length+' Orte in '+n+' Baureihe(n).</span>','Ja, ändern')){render();return;}}
+  aPatch(id,{[key]:val});}
 /* Prüfbereiche der Fahrzeugprüfung sind keine Lagerorte für Artikel */
 const isFzPr=c=>{while(c.parent_id&&A.cmap[c.parent_id])c=A.cmap[c.parent_id];return c.art==='Fahrzeugprüfung';};
 function contSel(i){return `<select style="width:100%" onchange="iPatch(${i.id},{container_id:this.value})">${Object.values(A.cmap).filter(c=>c.template_id===i.template_id&&(!isFzPr(c)||c.id==i.container_id)).map(c=>`<option value="${c.id}" ${c.id==i.container_id?'selected':''}>${esc(c.pfad)}</option>`).join('')}</select>`;}
-function giltTxt(i){const ty=A.tpl[i.template_id].typen.split(',');return i.gueltig==='alle'?(ty.length>1?'alle ('+ty.map(x=>TL[x]||x).join('+')+')':'alle'):'nur '+(TL[i.gueltig]||i.gueltig);}
-function giltSel(i){const t=A.tpl[i.template_id],ty=t.typen.split(',');
-  return `<select onchange="iPatch(${i.id},{gueltig:this.value})"><option value="alle" ${i.gueltig==='alle'?'selected':''}>${ty.length>1?'alle ('+ty.map(x=>TL[x]||x).join('+')+')':'alle'}</option>${ty.length>1?ty.map(x=>`<option value="${x}" ${i.gueltig===x?'selected':''}>nur ${TL[x]||x}</option>`).join(''):''}</select>`;}
+function giltTxt(i){const ty=A.tpl[i.template_id].typen.split(',');if(i.gueltig==='alle')return ty.length>1?'alle ('+ty.map(x=>TL[x]||x).join('+')+')':'alle';const g=i.gueltig.split(',');return (g.length>1?'nur ':'nur ')+g.map(x=>TL[x]||x).join(' + ');}
+/* Gilt für: je Fahrzeugtyp ein Schalter (Mehrfachauswahl). Alle angeklickt = "alle". */
+function giltChips(cur,ty,onclk,disabledHint){
+  const sel=cur==='alle'?ty:cur.split(',');
+  if(ty.length<2)return `<span class="gchips"><span class="gchip on" style="opacity:.6;cursor:default">${esc(TL[ty[0]]||ty[0])}</span><span class="muted" style="font-size:12px;margin-left:6px">${disabledHint||'Diese Baureihe hat nur einen Fahrzeugtyp.'}</span></span>`;
+  return `<span class="gchips">${ty.map(x=>`<button type="button" class="gchip ${sel.includes(x)?'on':''}" onclick="${onclk(x,sel)}">${esc(TL[x]||x)}</button>`).join('')}</span>`;}
+function giltNext(sel,x,ty){const n=sel.includes(x)?sel.filter(y=>y!==x):sel.concat([x]);if(!n.length){toast('Mindestens ein Fahrzeugtyp muss gewählt bleiben');return null;}return ty.filter(y=>n.includes(y));}
+function giltSel(i){const ty=A.tpl[i.template_id].typen.split(',');
+  return giltChips(i.gueltig,ty,(x,sel)=>`iGilt(${i.id},'${x}')`);}
+function iGilt(id,x){const i=findItem(id);const ty=A.tpl[i.template_id].typen.split(',');const sel=i.gueltig==='alle'?ty:i.gueltig.split(',');const n=giltNext(sel,x,ty);if(!n)return;iPatch(id,{gueltig:n.join(',')});}
+function findItem(id){for(const t of A.allT.concat(A.gemT?[A.gemT]:[]))for(const i of t.items)if(i.id==id)return i;return null;}
 
 /* ---------------- Behältnisse ---------------- */
-let selT=null;
+let selT=null,fzMehr=false,fLuecke=false;
+const GREY='#94a3b8',FARBEN=['#2563eb','#16a34a','#ea580c','#9333ea','#0891b2','#db2777','#ca8a04','#475569'];
+const colOf=tid=>{const t=A.tpl[tid];return t&&t.farbe?t.farbe:GREY;};
+const dot=tid=>`<i class="cdot" style="background:${colOf(tid)}"></i>`;
+/* Kontextband: zeigt dauerhaft, in welcher Baureihe man gerade arbeitet */
+function ctxBand(TS,T,fz){
+  const tp=T.template,gem=!!tp.gemeinsam,col=gem?'#64748b':colOf(tp.id),ty=tp.typen.split(',').map(x=>TL[x]||x).join(' + ');
+  const sel=TS.length>1?`<select onchange="selT=+this.value;selC=null;render()">${TS.map(t=>`<option value="${t.template.id}" ${t.template.id===tp.id?'selected':''}>${t.template.gemeinsam?'Für alle Baureihen (gemeinsam)':esc(t.template.name)}</option>`).join('')}</select>`:`<b>${esc(tp.name)}</b>`;
+  return `<div class="ctx" style="--bc:${col}"><span class="sw"></span><div class="ctxm"><div class="ctxl">${fz?'Du bearbeitest die Prüfliste für':'Du bearbeitest die Baureihe'}</div>${sel}</div><div class="ctxt">Gilt für: <b>${esc(gem?'alle Baureihen ('+ty+')':ty)}</b></div>${gem?'':`<a href="#" class="ctxa" onclick="go('liste');return false">Farbe ändern …</a>`}</div>`;}
 function vBehaelter(fz){
   const W=fz?{n:'Prüfbereiche',e:'Prüfbereich',neu:'Neuer Prüfbereich (oberste Ebene), z. B. Beleuchtung',art:'Fahrzeugprüfung'}:{n:'Behältnisse',e:'Behältnis',neu:'Neues Behältnis (oberste Ebene), z. B. Schrank links',art:null};
   if(!fz&&!A.templates.length)return '<div class="card empty">Noch keine Baureihe angelegt. Bitte zuerst unter „Baureihen & Soll-Listen“ eine Baureihe anlegen.</div>';
@@ -227,8 +258,7 @@ function vBehaelter(fz){
   const sub=id=>{const s=new Set([id]);let ch=true;while(ch){ch=false;for(const c of conts)if(c.parent_id&&s.has(c.parent_id)&&!s.has(c.id)){s.add(c.id);ch=true;}}return s;};
   const cnt=id=>{const k=sub(id);return T.items.filter(i=>k.has(i.container_id)).length;};
   const rows=[];const walk=(p,d)=>kids(p).forEach(c=>{rows.push([c,d]);walk(c.id,d+1);});walk(null,0);
-  let h=`<div class="split"><div class="pane">`
-   +(TS.length>1?`<label style="margin-top:0">${fz?'Prüfliste für':'Baureihe'}</label><select onchange="selT=+this.value;selC=null;render()">${TS.map(t=>`<option value="${t.template.id}" ${t.template.id===selT?'selected':''}>${t.template.gemeinsam?'Für alle Baureihen (gemeinsam)':esc(t.template.name)}</option>`).join('')}</select>`:`<div class="muted">Baureihe: <b>${esc(T.template.name)}</b></div>`)
+  let h=ctxBand(TS,T,fz)+`<div class="split"><div class="pane">`
    +(fz?`<div class="muted" style="margin-top:6px">${isG?'Diese Prüfpunkte gelten für <b>alle Baureihen</b> und werden nur hier gepflegt. „Gilt für“ schränkt auf einen Fahrzeugtyp ein.':'Hier nur <b>Besonderheiten dieser Baureihe</b>. Alles, was für alle Fahrzeuge gleich ist, steht unter „Für alle Baureihen“.'}</div><div class="bar">${isG?'':`<button class="small" onclick="fzUebernehmen(${T.template.id})">⇪ In gemeinsame Liste übernehmen</button>`}<button class="small" onclick="fzBereinigen()">Doppelte entfernen</button></div>`:'')
    +`<div class="muted" style="margin-top:6px">${conts.length} ${W.n}. Anklicken zeigt den Inhalt. Am Griff ⠿ ziehen: an den Rand einer Zeile = sortieren, in die Mitte einer Zeile = dort hinein verschieben.</div>
    <div class="bar"><input id="nc_top" placeholder="${W.neu}" style="flex:1;min-width:160px"><button onclick="addCont(null,${fz?1:0})">+ Anlegen</button></div>
@@ -248,8 +278,9 @@ function vBehaelter(fz){
      <div class="bar"><button class="small" ${ix<=0?'disabled':''} onclick="moveCont(${c.id},-1)">▲ nach oben</button><button class="small" ${ix>=sibs.length-1?'disabled':''} onclick="moveCont(${c.id},1)">▼ nach unten</button>
       <input id="nc_sub" placeholder="${fz?'Unterpunkt anlegen, z. B. Beleuchtung':'Unterfach anlegen, z. B. Fach 1'}" style="flex:1;min-width:140px"><button onclick="addCont(${c.id})">${fz?'+ Unterpunkt':'+ Unterfach'}</button><button class="small" onclick="delCont(${c.id})">✕ ${W.e} löschen</button>${fz?'':`<button class="small" onclick="copyDlg(${c.id})">⧉ Kopieren …</button>`}</div>
      <h3>${fz?'Prüfpunkte':'Direkt enthaltene Artikel'} (${items.length})</h3>`;
-    h+=items.length?'<div style="overflow:auto;max-height:46vh"><table class="ptab"><tr><th>'+(fz?'Prüfpunkt':'Artikel')+'</th><th>Soll</th><th>Gilt für</th><th>Verfall</th>'+(fz?'<th></th>':'')+'</tr>'+items.map(i=>{const a=A.arts[i.artikel_id];
-      return `<tr data-sort="item" data-group="${c.id}" data-id="${i.id}"><td><span class="grip" title="Ziehen zum Sortieren">⠿</span>${fz?`<input value="${esc(i.name)}" style="width:calc(100% - 28px)" onchange="iPatch(${i.id},{name:this.value})">`:`<a href="#" onclick="selA=${i.artikel_id};go('artikel');return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}`}</td>${fz?`<td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td><td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td><td><button class="small" title="Prüfpunkt löschen" onclick="fzDel(${i.id})">✕</button></td>`:`<td>${i.soll==null?'–':i.soll}</td><td>${giltTxt(i)}</td><td>${i.verfall?'✔':''}</td>`}</tr>`;}).join('')+'</table></div>':`<div class="muted">${kids(c.id).length?(fz?'':'Dieses Behältnis enthält selbst keine Artikel, nur Unterfächer.'):(fz?'Noch keine Prüfpunkte hinterlegt.':'Noch keine Artikel hinterlegt.')}</div>`;
+    const vs=!fz||fzMehr||items.some(i=>i.verfall);
+    h+=items.length?'<div style="overflow:auto;max-height:46vh"><table class="ptab"><tr><th>'+(fz?'Prüfpunkt':'Artikel')+'</th><th>Soll</th><th>Gilt für</th>'+(vs?'<th>Verfall</th>':'')+(fz?'<th></th>':'')+'</tr>'+items.map(i=>{const a=A.arts[i.artikel_id];
+      return `<tr data-sort="item" data-group="${c.id}" data-id="${i.id}"><td><span class="grip" title="Ziehen zum Sortieren">⠿</span>${fz?`<input value="${esc(i.name)}" style="width:calc(100% - 28px)" onchange="iPatch(${i.id},{name:this.value})">`:`<a href="#" onclick="selA=${i.artikel_id};go('artikel');return false">${esc(i.name)}</a>${a&&a.alle?' <span class="badge b-all">alle</span>':''}`}</td>${fz?`<td><input type="number" min="0" style="width:62px" value="${i.soll==null?'':i.soll}" onchange="iPatch(${i.id},{soll:this.value})"></td><td>${giltSel(i)}</td>${vs?`<td><input type="checkbox" ${i.verfall?'checked':''} onchange="iPatch(${i.id},{verfall:this.checked?1:0})"></td>`:''}<td><button class="small" title="Prüfpunkt löschen" onclick="fzDel(${i.id})">✕</button></td>`:`<td>${i.soll==null?'–':i.soll}</td><td>${giltTxt(i)}</td><td>${i.verfall?'✔':''}</td>`}</tr>`;}).join('')+'</table></div>'+(fz?`<div style="margin:6px 0"><a href="#" class="muted" onclick="fzMehr=!fzMehr;render();return false">${fzMehr?'Verfall-Spalte ausblenden':'Verfall-Spalte einblenden (z. B. Verbandkasten, Feuerlöscher, Plaketten)'}</a></div>`:''):`<div class="muted">${kids(c.id).length?(fz?'':'Dieses Behältnis enthält selbst keine Artikel, nur Unterfächer.'):(fz?'Noch keine Prüfpunkte hinterlegt.':'Noch keine Artikel hinterlegt.')}</div>`;
     h+=fz?`<div class="bar"><b>Neu:</b><input id="nn" placeholder="Prüfpunkt, z. B. Ölstand" style="max-width:240px"><input id="ns" type="number" min="0" placeholder="Soll" style="width:80px"><button onclick="addToC(${c.id})">Hinzufügen</button></div>`:`<div class="bar"><span class="muted">Artikel werden nur unter „Artikel“ gepflegt (Soll, Gilt für, Verfall, Prüfart) und dort diesem Behältnis zugeordnet. Hier siehst du, was drin ist.</span><button class="small" onclick="go('artikel')">→ Zu den Artikeln</button></div>`;
   }
   return h+'</div></div>';
@@ -267,22 +298,29 @@ function delCont(id){const n=(A.templates.find(t=>t.items.some(i=>i.container_id
 function vListe(){
   const tyBoxes=(sel,idp)=>Object.keys(A.typen).map(k=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:0 12px 0 0;color:var(--ink);font-size:15px"><input type="checkbox" style="width:20px;min-height:0" data-k="${k}" ${sel.includes(k)?'checked':''} ${idp?`onchange="tplTypen(${idp})"`:''}>${esc(A.typen_kurz[k])}</label>`).join('');
   const used=id=>A.kennzeichen.filter(k=>k.template_id===id).length;
-  const cards=A.templates.map(t=>{const tp=t.template,ty=tp.typen.split(',');return `<div class="card" id="tp${tp.id}"><h2 style="margin-top:0">${esc(tp.name)} <span class="muted">(${ty.map(x=>TL[x]||x).join(' + ')})</span></h2><div class="grid">
+  const cards=A.templates.map(t=>{const tp=t.template,ty=tp.typen.split(',');return `<div class="card tpc" id="tp${tp.id}" data-sort="baureihe" data-group="b" data-id="${tp.id}" style="border-left:8px solid ${colOf(tp.id)}">
+   <div class="tph"><span class="grip" title="Ziehen zum Sortieren">⠿</span><div style="flex:1;min-width:200px"><b style="font-size:17px">${esc(tp.name)}</b> <span class="muted">(${ty.map(x=>TL[x]||x).join(' + ')})</span>
+     <div class="muted" style="font-size:13px">Version ${esc(tp.version)} · ${t.items.length} Positionen · ${t.containers.length} Behältnisse · ${used(tp.id)} Kennzeichen</div></div>
+     <button class="small" onclick="selT=${tp.id};go('behaelter')">Behältnisse &amp; Artikel</button></div>
+   <details ${tplOpen.has(tp.id)?'open':''} ontoggle="this.open?tplOpen.add(${tp.id}):tplOpen.delete(${tp.id})"><summary>Name, Farbe, Fahrzeugtypen, Version, Freigabe …</summary>
+   <div class="grid" style="margin-top:8px">
    <div><label>Baureihe / Ausbauer</label><input value="${esc(tp.name)}" onchange="tpl(${tp.id},'name',this.value)"></div>
    <div><label>Version</label><input value="${esc(tp.version)}" onchange="tpl(${tp.id},'version',this.value)"></div>
    <div><label>Freigegeben von</label><input value="${esc(tp.freigabe_von)}" onchange="tpl(${tp.id},'freigabe_von',this.value)"></div>
    <div><label>Freigabedatum</label><input type="date" value="${esc(tp.freigabe_datum)}" onchange="tpl(${tp.id},'freigabe_datum',this.value)"></div></div>
+   <label>Farbe (erscheint im Kontextband, bei den Orten, in Geräte und im Check)</label><div class="swatches">${FARBEN.map(f=>`<button type="button" title="${f}" class="${f===tp.farbe?'on':''}" style="background:${f}" onclick="tpl(${tp.id},'farbe','${f}')"></button>`).join('')}</div>
    <div class="bar" id="ty${tp.id}"><b>Gilt für:</b>${tyBoxes(ty,tp.id)}</div>
-   <p class="muted">${esc(tp.hinweis)} Neue Checks speichern die Version, mit der sie gestartet wurden. ${t.items.length} Positionen, ${t.containers.length} Behältnisse, ${used(tp.id)} Kennzeichen zugeordnet.</p>
-   <div class="bar"><button class="small" onclick="selT=${tp.id};go('behaelter')">Behältnisse &amp; Artikel bearbeiten</button><button class="small" onclick="tplDel(${tp.id})">✕ Baureihe löschen</button></div></div>`;}).join('')||'<div class="card empty">Noch keine Baureihe angelegt.</div>';
-  const mask=`<div class="card"><h2 style="margin-top:0">Neue Baureihe anlegen</h2>
-   <p class="muted">Jede Baureihe (z. B. RTW Mercedes Sprinter, Ausbauer X) hat ihre eigene Soll-Liste mit eigener Aufteilung des Fahrzeugraums. Danach ordnen Sie unter Fahrzeuge die Kennzeichen der Baureihe zu.</p>
+   <p class="muted" style="font-size:13px">${esc(tp.hinweis)} Neue Checks speichern die Version, mit der sie gestartet wurden.</p>
+   <div class="bar"><button class="small" onclick="tplDel(${tp.id})">✕ Baureihe löschen</button></div></details></div>`;}).join('')||'<div class="card empty">Noch keine Baureihe angelegt.</div>';
+  const mask=`<details class="card" ${tplOpen.has(0)?'open':''} ontoggle="this.open?tplOpen.add(0):tplOpen.delete(0)"><summary><b>+ Neue Baureihe anlegen</b></summary>
+   <p class="muted">Jede Baureihe (z. B. RTW Mercedes Sprinter, Ausbauer X) hat ihre eigene Soll-Liste mit eigener Aufteilung des Fahrzeugraums. Danach ordnest du unter Fahrzeuge die Kennzeichen der Baureihe zu. Die Farbe vergibt die App automatisch, du kannst sie danach ändern.</p>
    <div class="place"><div class="g"><div class="f2"><label>Name der Baureihe</label><input id="nt_n" placeholder="z. B. RTW Mercedes Sprinter (Ausbauer X)"></div>
    <div class="f2"><label>Fahrzeugtypen</label><div class="bar" id="nt_ty" style="margin:0">${tyBoxes([],0)}</div></div>
    <div class="f2"><label>Ausgangspunkt</label><select id="nt_c"><option value="">Leere Liste (von Grund auf)</option>${A.templates.map(t=>`<option value="${t.template.id}">Kopie von: ${esc(t.template.name)}</option>`).join('')}</select></div>
-   <div class="ck"><button class="pri" onclick="tplAdd()">Baureihe anlegen</button></div></div></div></div>`;
-  return mask+cards;
+   <div class="ck"><button class="pri" onclick="tplAdd()">Baureihe anlegen</button></div></div></div></details>`;
+  return `<p class="muted" style="margin-top:0">Die Reihenfolge gilt überall (Geräte, Kennzeichen-Zuordnung, Auswahllisten). Ohne eigene Reihenfolge wird nach Fahrzeugtyp (${Object.keys(A.typen).map(k=>A.typen_kurz[k]).join(', ')}) und Name sortiert. Am Griff ⠿ ziehen zum Ändern.</p>`+cards+mask;
 }
+let tplOpen=new Set();
 function tplAdd(){const ty=[...document.querySelectorAll('#nt_ty input:checked')].map(x=>x.dataset.k);
   api('/api/admin/template',{name:$('#nt_n').value,typen:ty,copy_from:$('#nt_c').value||null}).then(async r=>{toast('Baureihe angelegt');selT=r.id;await reload();}).catch(e=>alert(e.message));}
 function tplTypen(id){const ty=[...document.querySelectorAll('#ty'+id+' input:checked')].map(x=>x.dataset.k);wrap(api('/api/admin/template/'+id,{typen:ty},'PATCH'));}
@@ -555,13 +593,16 @@ function vGeraete(){
   let h=`<h2 style="margin-top:0">Geräte</h2><p class="muted">Medizingeräte sind Artikel mit der Markierung „Medizingerät“ (unter „Artikel“ je Artikel einstellbar). Die Spalten zeigen die Fahrzeugtypen je Baureihe; gilt ein Gerät für alle Typen einer Baureihe, steht es über deren ganze Breite. Fehlt ein Gerät, nimmst du es mit „+ platzieren“ auf (auch nur für einen Typ); liegt es woanders in einem eigenen Behältnis mit gleichem Namen, kannst du dieses samt Inhalt kopieren.</p>
    <div class="bar"><input id="ng_name" placeholder="Neues Gerät, z. B. Corpuls3" style="flex:1;min-width:180px"><select id="ng_k">${KATS.map(k=>`<option>${esc(k)}</option>`).join('')}</select><button onclick="addGeraet()">+ Gerät anlegen</button></div>`;
   if(!L.length)return h+'<div class="empty">Noch keine Geräte. Lege oben eines an oder stelle unter „Artikel“ bei einem Artikel „Medizingerät: ja“ ein.</div>';
-  h+=`<div style="overflow-x:auto"><table class="ptab"><thead><tr><th rowspan="2">Gerät</th>${TT.map(t=>`<th colspan="${tys(t).length}" style="border-left:1px solid var(--line)">${esc(t.template.name)}</th>`).join('')}</tr><tr>${TT.map(t=>tys(t).map((ty,k)=>`<th class="muted" style="font-weight:400;${k===0?'border-left:1px solid var(--line)':''}">${esc(TL[ty]||ty)}</th>`).join('')).join('')}</tr></thead><tbody>`;
-  for(const a of L){
+  h+=`<div class="bar"><label style="display:inline-flex;gap:6px;align-items:center;margin:0;color:var(--ink);font-size:15px"><input type="checkbox" style="width:20px;min-height:0" ${fLuecke?'checked':''} onchange="fLuecke=this.checked;render()">Nur Lücken zeigen (Geräte, die in mindestens einer Baureihe fehlen)</label></div>`;
+  h+=`<div style="overflow-x:auto"><table class="ptab"><thead><tr><th rowspan="2">Gerät</th>${TT.map(t=>`<th colspan="${tys(t).length}" style="border-left:3px solid ${colOf(t.template.id)};border-top:5px solid ${colOf(t.template.id)}">${esc(t.template.name)}</th>`).join('')}</tr><tr>${TT.map(t=>tys(t).map((ty,k)=>`<th class="muted" style="font-weight:400;${k===0?'border-left:3px solid '+colOf(t.template.id):''}">${esc(TL[ty]||ty)}</th>`).join('')).join('')}</tr></thead><tbody>`;
+  const lueck=a=>TT.some(t=>tys(t).some(x=>!a.items.some(i=>i.template_id===t.template.id&&typesOf(i).includes(x))));
+  for(const a of L.filter(a=>!fLuecke||lueck(a))){
     h+=`<tr><td><b>${esc(a.name)}</b></td>`;
     for(const t of TT){
       const ty=tys(t),per=ty.map(x=>a.items.filter(i=>i.template_id===t.template.id&&typesOf(i).includes(x)));
       const same=per.every(p=>p.map(i=>i.id).join()===per[0].map(i=>i.id).join());
-      const cell=(its,span,typ)=>`<td colspan="${span}" style="border-left:1px solid var(--line)">`+(its.length?its.map(i=>{const c=A.cmap[i.container_id];return `<div><a href="#" onclick="selA=${a.id};go('artikel');return false">✓ ${esc(c?c.pfad:'?')}</a> <span class="muted">${i.pruefart}</span></div>`;}).join('')
+      let firstC=true;
+      const cell=(its,span,typ)=>`<td colspan="${span}" style="${(()=>{const f=firstC;firstC=false;return f?'border-left:3px solid '+colOf(t.template.id):'border-left:1px solid var(--line)';})()}">`+(its.length?its.map(i=>{const c=A.cmap[i.container_id];return `<div><a href="#" onclick="selA=${a.id};go('artikel');return false">✓ ${esc(c?c.pfad:'?')}</a> <span class="muted">${i.pruefart}</span></div>`;}).join('')
         :`<button class="small" onclick="placeDlg(${a.id},${t.template.id},${typ?`'${typ}'`:'null'})">+ platzieren</button>`)+'</td>';
       if(same)h+=cell(per[0],ty.length,null);
       else ty.forEach((x,k)=>{h+=cell(per[k],1,x);});}
@@ -581,7 +622,7 @@ function placeDlg(aid,tid,typ){
   bg.innerHTML='<div class="dlg" role="dialog" aria-modal="true"><p><b>„'+esc(a.name)+'“</b> in <b>'+esc(t.template.name)+'</b> aufnehmen</p>'
    +(opts.length?'<label>Behältnis</label><select id="pl_c">'+opts.map(o=>`<option value="${o.c.id}" ${pre&&pre.c.id===o.c.id?'selected':''}>${esc(o.p)}</option>`).join('')+'</select>'
      +'<label>Soll</label><input id="pl_s" type="number" min="0" value="'+(src&&src.soll!=null?src.soll:'')+'">'
-     +(t.template.typen.split(',').length>1?'<label>Gilt für</label><select id="pl_g"><option value="alle">alle ('+t.template.typen.split(',').map(x=>TL[x]||x).join(' + ')+')</option>'+t.template.typen.split(',').map(x=>`<option value="${x}" ${x===typ?'selected':''}>nur ${esc(TL[x]||x)}</option>`).join('')+'</select>':'')
+     +(t.template.typen.split(',').length>1?'<label>Gilt für</label><span class="gchips" id="pl_g">'+t.template.typen.split(',').map(x=>`<button type="button" class="gchip ${x===typ?'on':''}" data-t="${x}" onclick="this.classList.toggle('on')">${esc(TL[x]||x)}</button>`).join('')+'</span>':'')
      :'<p class="muted">In dieser Baureihe gibt es noch keine Behältnisse.</p>')
    +(own&&!hasC?'<p class="muted" style="font-size:14px;margin:12px 0 0">Tipp: In „'+esc(A.tname[own.template_id])+'“ liegt das Gerät im Behältnis <b>„'+esc(own.name)+'“</b>. Das lässt sich samt Inhalt kopieren.</p>':'')
    +'<div class="bar" style="margin-top:16px"><button class="small" id="dl_no">Abbrechen</button>'+(own&&!hasC?'<button class="small" id="dl_cp">Behältnis samt Inhalt kopieren …</button>':'')+(opts.length?'<button id="dl_yes">Aufnehmen</button>':'')+'</div></div>';
@@ -592,19 +633,23 @@ function placeDlg(aid,tid,typ){
   const cp=bg.querySelector('#dl_cp');if(cp)cp.onclick=()=>{done();copyDlg(own.id,tid);};
   const yes=bg.querySelector('#dl_yes');if(yes)yes.onclick=async()=>{
     try{await api('/api/admin/item',{container_id:bg.querySelector('#pl_c').value,name:a.name,soll:bg.querySelector('#pl_s').value,
-      pruefart:src?src.pruefart:undefined,verfall:src?src.verfall:undefined,gueltig:bg.querySelector('#pl_g')?bg.querySelector('#pl_g').value:undefined});done();toast('Aufgenommen');await reload();}
+      pruefart:src?src.pruefart:undefined,verfall:src?src.verfall:undefined,gueltig:bg.querySelector('#pl_g')?([...bg.querySelectorAll('#pl_g .gchip.on')].map(b=>b.dataset.t).join(',')||undefined):undefined});done();toast('Aufgenommen');await reload();}
     catch(e){alert(e.message);}};
   bg.querySelector('#dl_no').focus();}
 function giltCont(c,T){
-  const ty=T.template.typen.split(',');if(ty.length<2)return '';
+  const ty=T.template.typen.split(',');
   const s=subIds(c.id),its=T.items.filter(i=>s.has(i.container_id));
   const set=new Set(its.map(i=>i.gueltig)),cur=set.size===1?[...set][0]:(set.size?'gemischt':'alle');
-  return `<div style="grid-column:1/-1"><label>Gilt für (alle Positionen in diesem Behältnis${its.length?', '+its.length:''})</label><select onchange="setGiltCont(${c.id},this.value)">
-    <option value="alle" ${cur==='alle'?'selected':''}>alle (${ty.map(x=>TL[x]||x).join(' + ')})</option>${ty.map(x=>`<option value="${x}" ${cur===x?'selected':''}>nur ${esc(TL[x]||x)}</option>`).join('')}${cur==='gemischt'?'<option value="gemischt" selected disabled>gemischt (je Position eingestellt)</option>':''}</select></div>`;}
+  const body=cur==='gemischt'
+    ?`<span class="gchips">${ty.map(x=>`<button type="button" class="gchip" onclick="setGiltCont(${c.id},'${x}')">${esc(TL[x]||x)}</button>`).join('')}</span><span class="muted" style="font-size:12px;margin-left:6px">gemischt – je Position eingestellt. Klick setzt alle Positionen.</span>`
+    :giltChips(cur,ty,(x,sel)=>`giltContTg(${c.id},'${x}')`);
+  return `<div style="grid-column:1/-1"><label>Gilt für (alle Positionen in diesem Behältnis${its.length?', '+its.length:''})</label>${body}</div>`;}
+function giltContTg(cid,x){const T=A.templates.find(t=>t.template.id===A.cmap[cid].template_id)||A.gemT,ty=T.template.typen.split(','),s=subIds(cid),its=T.items.filter(i=>s.has(i.container_id));
+  const set=new Set(its.map(i=>i.gueltig)),cur=set.size===1?[...set][0]:'alle',sel=cur==='alle'?ty:cur.split(',');const n=giltNext(sel,x,ty);if(!n)return;setGiltCont(cid,n.join(','));}
 async function setGiltCont(cid,v){
-  const T=A.templates.find(t=>t.template.id===A.cmap[cid].template_id),s=subIds(cid),its=T.items.filter(i=>s.has(i.container_id));
+  const T=A.templates.find(t=>t.template.id===A.cmap[cid].template_id)||A.gemT,s=subIds(cid),its=T.items.filter(i=>s.has(i.container_id));
   const mixed=new Set(its.map(i=>i.gueltig)).size>1;
-  if(mixed&&!await askYN('Die Positionen in <b>„'+esc(A.cmap[cid].name)+'“</b> sind unterschiedlich eingestellt. Alle '+its.length+' Positionen (inkl. Unterfächer) auf <b>'+(v==='alle'?'alle Typen':'nur '+esc(TL[v]||v))+'</b> setzen?','Ja, setzen')){render();return;}
+  if(mixed&&!await askYN('Die Positionen in <b>„'+esc(A.cmap[cid].name)+'“</b> sind unterschiedlich eingestellt. Alle '+its.length+' Positionen (inkl. Unterfächer) auf <b>'+(v==='alle'?'alle Typen':'nur '+esc(v.split(',').map(x=>TL[x]||x).join(' + ')))+'</b> setzen?','Ja, setzen')){render();return;}
   wrap(api('/api/admin/container/'+cid+'/gilt',{gueltig:v}));}
 function moveSort(what,id,d){const list=what==='wache'?A.wachen:what==='nachliste'?A.nachlisten:A.kategorien,o=list.map(x=>x.id),i=o.indexOf(id),j=i+d;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];wrap(api('/api/admin/'+what+'-reihenfolge',{order:o}));}
 const wP=(id,p)=>wrap(api('/api/admin/wache/'+id,p,'PATCH'));

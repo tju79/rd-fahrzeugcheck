@@ -2,6 +2,18 @@
 
 Neueste Version zuerst. Die oberste Version ist die angezeigte App-Version.
 
+## 0.30.0 – 2027-01-01
+- „Gilt für“ ist jetzt eine Mehrfachauswahl: je Fahrzeugtyp ein Schalter (KTW, N-KTW, RTW, NEF). Ein Prüfpunkt oder Artikel kann so z. B. nur für RTW und NEF gelten (Pressluft Öl), ohne je Baureihe einzeln gepflegt zu werden. Alle Schalter an = „alle“; mindestens ein Typ muss bleiben. Bestehende Einträge („alle“ oder ein Typ) bleiben unverändert gültig. Gilt auch für ganze Behältnisse und beim „Aufnehmen“ von Geräten
+- Fahrzeugprüfung: Die Spalte „Verfall“ ist ausgeblendet und erscheint automatisch, sobald ein Prüfpunkt Verfall hat (z. B. Verbandkasten, Feuerlöscher, Plaketten), oder per Link „Verfall-Spalte einblenden“
+- Jede Baureihe hat eine Farbe (automatisch vergeben, änderbar unter Konfiguration → Baureihen & Soll-Listen). Sie erscheint im neuen Kontextband, bei den Orten im Fahrzeug, in „Geräte“ und als schmaler Streifen im Check
+- Kontextband oben in Behältnisse und Fahrzeugprüfung: zeigt dauerhaft „Du bearbeitest die Baureihe …“ mit Farbe, Fahrzeugtypen und dem Wechsel der Baureihe. Der Wechsel geschieht nur noch dort
+- Behältnis-Maske immer gleich aufgebaut: „Gilt für“ steht auch bei Baureihen mit nur einem Fahrzeugtyp an derselben Stelle (mit Hinweis), statt zu verschwinden
+- Artikel: die Felder, die für alle Orte gelten (Name, Kategorie, Größen …), stehen in einem eigenen Kasten; Name- und Kategorieänderungen fragen bei mehreren Orten nach. Der Kopf mit Artikelname bleibt beim Scrollen sichtbar, der gewählte Artikel in der Liste ist deutlicher markiert
+- „Orte im Fahrzeug“ als Gruppen je Baureihe (farbiger Rand, kompakte Tabelle mit Behältnis, Soll, Gilt für, Prüfart, Verfall); Baureihen ohne den Artikel sind als „nicht vorhanden“ gekennzeichnet
+- Geräte: Farbbänder je Baureihe und Filter „Nur Lücken zeigen“
+- Baureihen & Soll-Listen kompakter: eine Zeile je Baureihe, Details (Name, Farbe, Typen, Version, Freigabe) aufklappbar, „Neue Baureihe“ eingeklappt. Reihenfolge per Maus am Griff ⠿; ohne eigene Reihenfolge wird nach Fahrzeugtyp (KTW, N-KTW, RTW, NEF) und Name sortiert. Sie gilt in Geräte, Kennzeichen-Zuordnung und Auswahllisten
+- Check-Kopf: „Rufname · Kennzeichen“ groß, darunter Typ, Wache, Datum und die Baureihe als Chip mit Farbe; Farbstreifen am Rand
+
 ## 0.29.0 – 2027-01-01
 - Benutzermenü oben rechts: Statt „Passwort ändern · Abmelden“ steht dort ein Eintrag mit Bild (oder Initialen) und Name. Ein Klick öffnet ein Menü mit Name, Rolle, „Passwort ändern“ (nur bei Konten mit Passwort) und „Abmelden“; schließt mit Klick daneben oder Esc
 - Office-365-Anmeldung übernimmt das Profilfoto (Microsoft Graph, Berechtigung „User.Read“, die in der App-Registrierung meist schon vorhanden ist). Ohne Foto erscheinen Initialen in einer vom Namen abhängigen Farbe

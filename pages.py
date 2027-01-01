@@ -16,7 +16,7 @@ header.top .sp{flex:1}
 .umm a{display:block;padding:11px 16px;color:var(--ink)!important;font-weight:500!important}.umm a:hover{background:#f3f4f6}
 @media(max-width:600px){.um .nm{display:none}}
 main{max-width:1100px;margin:0 auto;padding:14px}
-h1{font-size:22px;margin:6px 0 12px}h2{font-size:19px;margin:18px 0 8px}h3{font-size:16px;margin:14px 0 6px;color:var(--mut);font-weight:600}
+h1{font-size:22px;margin:6px 0 12px}.ckhead{padding:2px 0 2px 12px;margin:0 0 10px}.ckhead h1{font-size:26px;margin:4px 0 4px}.bchip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:13px;color:var(--ink)}.bchip i{width:10px;height:10px;border-radius:50%;display:inline-block}h2{font-size:19px;margin:18px 0 8px}h3{font-size:16px;margin:14px 0 6px;color:var(--mut);font-weight:600}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:14px}
 label{display:block;font-size:14px;color:var(--mut);margin:10px 0 4px}
 input,select,textarea,button{font:inherit}
@@ -188,7 +188,8 @@ function row(it){
 function render(){
   if(!S)return;const c=S.check,closed=c.status!=='offen';
   const total=S.items.length,done=S.items.filter(i=>S.results[i.id]).length;
-  let h=`<h1>${esc(c.rufname)} · ${esc(c.kennzeichen)} <span class="badge ${c.art==='quartal'?'b-warn':'b-part'}">${esc(S.art_name)}</span></h1><div class="muted">${esc(S.typen[c.typ])} · ${esc(c.wache)} · ${esc(c.datum)} · ${S.template?esc(S.template.name)+' · ':''}Soll-Liste: ${esc(c.template_version)} · <a href="/check/${ID}/protokoll.pdf" target="_blank">Prüfprotokoll (PDF)</a></div>`;
+  const bc=(S.template&&S.template.farbe)||'#cbd5e1';
+  let h=`<div class="ckhead" style="border-left:6px solid ${bc}"><h1>${esc(c.rufname)} · ${esc(c.kennzeichen)} <span class="badge ${c.art==='quartal'?'b-warn':'b-part'}">${esc(S.art_name)}</span></h1><div class="muted">${esc(S.typen[c.typ])} · ${esc(c.wache)} · ${esc(c.datum)}${S.template?` · <span class="bchip"><i style="background:${bc}"></i>${esc(S.template.name)}</span>`:''} · Soll-Liste: ${esc(c.template_version)} · <a href="/check/${ID}/protokoll.pdf" target="_blank">Prüfprotokoll (PDF)</a></div></div>`;
   if(closed)h+=`<div class="bar"><span class="badge b-ok">Check abgeschlossen</span><a href="/check/${ID}/nachfuellen"><button class="pri">Zur Nachfüllliste</button></a><button onclick="reopen()">Wieder öffnen</button></div>`;
   if(!closed&&ML.length){const o=ML.filter(l=>l.refill_status==='offen').length;h+=`<div class="bar"><a href="/check/${ID}/nachfuellen"><button class="${o?'pri':''}">Nachfüllliste${o?' ('+o+' offen)':''}</button></a><span class="muted">${ML.length} Mängel bisher · du kannst schon während des Checks auffüllen oder als „nicht verfügbar“ melden.</span></div>`;}
   h+=`<div class="bar"><b>${done} / ${total}</b> Positionen erfasst<span class="muted">· Verfallsgrenze: ${esc(S.grenze)} (bis dahin ablaufende Artikel werden als „abgelaufen“ erfasst)</span></div><div class="tabs">`;

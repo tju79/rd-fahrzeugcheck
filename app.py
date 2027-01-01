@@ -22,6 +22,7 @@ app.json.sort_keys = False
 BAUART = {"ktw": "ktw", "nktw": "ktw", "rtw": "rtw", "nef": "nef"}  # KTW und NKTW teilen sich den Kennzeichen-Pool
 TYP_DEFAULT = {"ktw": ("Krankenwagen", "KTW"), "nktw": ("Notfallkrankenwagen", "NKTW"),
                "rtw": ("Rettungswagen", "RTW"), "nef": ("Notarzteinsatzfahrzeug", "NEF")}
+BAUREIHEN_FARBEN = ["#2563eb", "#16a34a", "#ea580c", "#9333ea", "#0891b2", "#db2777", "#ca8a04", "#475569"]
 STATUS = {"ok", "fehlt", "zu_wenig", "abgelaufen", "defekt", "na"}
 DEFAULT_WACHEN = ["RW Bad Homburg", "RW Königstein", "RW Kronberg", "RW Schmitten", "RW Köppern"]
 
@@ -213,6 +214,23 @@ def init_db():
     except sqlite3.OperationalError:
         pass
     try:
+        con.execute("ALTER TABLE template ADD COLUMN sort INTEGER")
+        con.commit()
+    except sqlite3.OperationalError:
+        pass
+    try:
+        con.execute("ALTER TABLE template ADD COLUMN farbe TEXT DEFAULT ''")
+        con.commit()
+    except sqlite3.OperationalError:
+        pass
+    # Baureihen ohne Farbe bekommen der Reihe nach eine freie Farbe der Palette
+    _used = {r[0] for r in con.execute("SELECT farbe FROM template WHERE COALESCE(farbe,'')<>''")}
+    for _r in con.execute("SELECT id FROM template WHERE COALESCE(farbe,'')='' AND COALESCE(gemeinsam,0)=0 ORDER BY id").fetchall():
+        _f = next((f for f in BAUREIHEN_FARBEN if f not in _used), BAUREIHEN_FARBEN[_r[0] % len(BAUREIHEN_FARBEN)])
+        con.execute("UPDATE template SET farbe=? WHERE id=?", (_f, _r[0]))
+        _used.add(_f)
+    con.commit()
+    try:
         con.execute("ALTER TABLE artikel ADD COLUMN geraet INTEGER DEFAULT 0")
         con.commit()
     except sqlite3.OperationalError:
@@ -293,11 +311,45 @@ def gem_id():
     return r["id"]
 
 
+def gilt_typ(g, typ):
+    """Gilt die Position für den Fahrzeugtyp? gueltig ist 'alle' oder eine Liste wie 'rtw,nef'."""
+    return g == "alle" or typ in (g or "").split(",")
+
+
+def gilt_set(g, typen):
+    return set(typen) if g == "alle" else {x for x in (g or "").split(",") if x}
+
+
+def norm_gilt(v, typen):
+    """Eingabe (Liste oder Text) auf erlaubte Typen der Baureihe prüfen. 'alle', wenn alle Typen gewählt sind. None = ungültig."""
+    typen = list(typen)
+    if isinstance(v, str):
+        v = typen if v == "alle" else v.split(",")
+    sel = [x for x in typen if x in (v or [])]
+    if not sel or len(sel) != len(set(v)):
+        return None
+    return "alle" if len(sel) == len(typen) else ",".join(sel)
+
+
+def _gilt_kopie(g, typen):
+    """Gilt-für beim Kopieren in eine Baureihe mit anderen Fahrzeugtypen."""
+    sel = gilt_set(g, typen) & set(typen)
+    return "alle" if not sel or sel == set(typen) else ",".join(x for x in typen if x in sel)
+
+
+def tpl_sorted(rows):
+    """Baureihen in der gewählten Reihenfolge; ohne eigene Reihenfolge nach Fahrzeugtyp (KTW, N-KTW, RTW, NEF …), dann Name."""
+    pos = {k: i for i, k in enumerate(typen_info()[1])}
+    rows = [dict(r) for r in rows]
+    return sorted(rows, key=lambda r: (1 if r.get("gemeinsam") else 0, 0 if r.get("sort") is not None else 1, r.get("sort") or 0,
+                                       min((pos.get(x, 99) for x in (r.get("typen") or "").split(",")), default=99), (r.get("name") or "").lower()))
+
+
 def check_items(c):
     """Aktive Positionen, die für den Fahrzeugtyp des Checks gelten (Baureihe plus gemeinsame Fahrzeugprüfung)."""
     rows = q("SELECT i.*, a.name, a.kategorie, a.groessen FROM item i JOIN artikel a ON a.id=i.artikel_id "
              "WHERE i.template_id IN (?,?) AND i.aktiv=1 ORDER BY i.sort", (c["template_id"], gem_id()))
-    return [r for r in rows if r["gueltig"] in ("alle", c["typ"])]
+    return [r for r in rows if gilt_typ(r["gueltig"], c["typ"])]
 
 
 def container_map(tid, mit_gem=True):
@@ -495,7 +547,7 @@ def api_stamm():
     add_mitarbeiter(checks)
     return jsonify(typen=typen_info()[0], typen_kurz=typen_info()[1], wachen=q("SELECT * FROM wache ORDER BY CASE WHEN sort IS NULL THEN 1 ELSE 0 END, sort, name"),
                    rufnamen=q("SELECT * FROM rufname WHERE aktiv=1 ORDER BY name"), kennzeichen=q("SELECT * FROM kennzeichen WHERE aktiv=1 ORDER BY ersatz, kz"), bauart=BAUART,
-                   baureihen=q("SELECT id, name, typen FROM template WHERE COALESCE(gemeinsam,0)=0 ORDER BY name"),
+                   baureihen=tpl_sorted(q("SELECT id, name, typen, sort, farbe, gemeinsam FROM template WHERE COALESCE(gemeinsam,0)=0")),
                    verfuegbar=[t for tpl in q("SELECT typen FROM template WHERE COALESCE(gemeinsam,0)=0") for t in tpl["typen"].split(",")],
                    checks=checks)
 
@@ -510,7 +562,7 @@ def api_check_new():
         return jsonify(error="Rufname, Kennzeichen und Rettungswache sind Pflicht."), 400
     if kzr["bauart"] != BAUART.get(typ):
         return jsonify(error="Das Kennzeichen passt nicht zum Fahrzeugtyp."), 400
-    tpls = [t for t in q("SELECT * FROM template WHERE COALESCE(gemeinsam,0)=0 ORDER BY name") if typ in t["typen"].split(",")]
+    tpls = [t for t in tpl_sorted(q("SELECT * FROM template WHERE COALESCE(gemeinsam,0)=0")) if typ in t["typen"].split(",")]
     tpl = next((t for t in tpls if t["id"] == kzr["template_id"]), None)
     if not tpl and len(tpls) == 1:
         tpl = tpls[0]
@@ -519,7 +571,7 @@ def api_check_new():
             return jsonify(error="Für diesen Fahrzeugtyp ist noch keine Soll-Liste hinterlegt."), 400
         return jsonify(error="Dem Kennzeichen %s ist noch keine Baureihe zugeordnet (Konfiguration › Fahrzeuge)." % kzr["kz"]), 400
     n_pos = sum(1 for r in q("SELECT gueltig FROM item WHERE template_id IN (?,?) AND aktiv=1", (tpl["id"], gem_id()))
-                if r["gueltig"] in ("alle", typ))
+                if gilt_typ(r["gueltig"], typ))
     if not n_pos:
         return jsonify(error="Die Soll-Liste der Baureihe „%s“ enthält für diesen Fahrzeugtyp noch keine Artikel. "
                              "Bitte zuerst in der Konfiguration Artikel zuordnen." % tpl["name"]), 400
@@ -1015,7 +1067,7 @@ def api_fehler_qm():
 @app.get("/api/admin")
 def api_admin():
     gem_id()
-    tpl = q("SELECT * FROM template")
+    tpl = tpl_sorted(q("SELECT * FROM template"))
     out = []
     for t in tpl:
         cmap = container_map(t["id"], False)
@@ -1062,6 +1114,18 @@ def _set_order(table, ids):
         return jsonify(error="Ungültige Reihenfolge."), 400
     for i, rid in enumerate(ids):
         db().execute("UPDATE %s SET sort=? WHERE id=?" % table, (i, rid))
+    db().commit()
+    return jsonify(ok=True)
+
+
+@app.post("/api/admin/baureihe-reihenfolge")
+def api_tpl_order():
+    order = [int(x) for x in (request.get_json(force=True).get("order") or [])]
+    have = [r["id"] for r in q("SELECT id FROM template WHERE COALESCE(gemeinsam,0)=0")]
+    if sorted(order) != sorted(have):
+        return jsonify(error="Ungültige Reihenfolge."), 400
+    for i, rid in enumerate(order):
+        db().execute("UPDATE template SET sort=? WHERE id=?", (i, rid))
     db().commit()
     return jsonify(ok=True)
 
@@ -1322,9 +1386,12 @@ def api_tpl_add():
     if q1("SELECT 1 AS x FROM template WHERE lower(name)=lower(?)", (name,)):
         return jsonify(error="Diese Baureihe gibt es bereits."), 409
     src = q1("SELECT * FROM template WHERE id=?", (d.get("copy_from") or 0,))
-    tid = ex("INSERT INTO template(name,typen,version,freigabe_von,freigabe_datum,hinweis) VALUES(?,?,?,?,?,?)",
+    mx = q1("SELECT MAX(sort) AS m FROM template")["m"]
+    benutzt = {r["farbe"] for r in q("SELECT farbe FROM template")}
+    farbe = next((f for f in BAUREIHEN_FARBEN if f not in benutzt), BAUREIHEN_FARBEN[len(benutzt) % len(BAUREIHEN_FARBEN)])
+    tid = ex("INSERT INTO template(name,typen,version,freigabe_von,freigabe_datum,hinweis,farbe,sort) VALUES(?,?,?,?,?,?,?,?)",
              (name, ",".join(typen), "Entwurf %s" % datetime.date.today().isoformat(), "", "",
-              "Noch nicht freigegeben." + (" Kopie von %s." % src["name"] if src else "")))
+              "Noch nicht freigegeben." + (" Kopie von %s." % src["name"] if src else ""), farbe, None if mx is None else mx + 1))
     if src:
         cmap, todo = {}, q("SELECT * FROM container WHERE template_id=? ORDER BY sort, id", (src["id"],))
         while todo:
@@ -1340,7 +1407,7 @@ def api_tpl_add():
                 break
             todo = rest
         for i in q("SELECT * FROM item WHERE template_id=? AND aktiv=1 ORDER BY sort", (src["id"],)):
-            g = i["gueltig"] if i["gueltig"] in typen else "alle"
+            g = _gilt_kopie(i["gueltig"], typen)
             db().execute("INSERT INTO item(template_id,container_id,artikel_id,soll,soll_art,pruefart,verfall,gueltig,optional,hinweis,sort)"
                          " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                          (tid, cmap[i["container_id"]], i["artikel_id"], i["soll"], i["soll_art"], i["pruefart"], i["verfall"],
@@ -1412,7 +1479,7 @@ def api_container_copy(cid):
              k["standort"], srt if k["id"] == cid else k["sort"])).lastrowid
     n = 0
     for i in q("SELECT * FROM item WHERE container_id IN (%s) AND aktiv=1 ORDER BY sort" % ",".join("?" * len(cmap)), list(cmap)):
-        g = i["gueltig"] if i["gueltig"] in typen else "alle"
+        g = _gilt_kopie(i["gueltig"], typen)
         db().execute("INSERT INTO item(template_id,container_id,artikel_id,soll,soll_art,pruefart,verfall,gueltig,optional,hinweis,sort)"
                      " VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                      (tid, cmap[i["container_id"]], i["artikel_id"], i["soll"], i["soll_art"], i["pruefart"], i["verfall"],
@@ -1480,9 +1547,9 @@ def api_container_gilt(cid):
     if not c:
         abort(404)
     typen = q1("SELECT typen FROM template WHERE id=?", (c["template_id"],))["typen"].split(",")
-    g = (request.get_json(force=True).get("gueltig") or "alle")
-    if g != "alle" and g not in typen:
-        return jsonify(error="Unbekannter Fahrzeugtyp."), 400
+    g = norm_gilt(request.get_json(force=True).get("gueltig") or "alle", typen)
+    if g is None:
+        return jsonify(error="Bitte mindestens einen gültigen Fahrzeugtyp wählen."), 400
     ids, todo = [cid], [cid]
     while todo:
         kids = [r["id"] for r in q("SELECT id FROM container WHERE parent_id IN (%s)" % ",".join("?" * len(todo)), todo)]
@@ -1564,6 +1631,10 @@ def api_tpl(tid):
         if not ty:
             return jsonify(error="Mindestens ein Fahrzeugtyp muss gewählt sein."), 400
         ex("UPDATE template SET typen=? WHERE id=?", (",".join(ty), tid))
+    if "farbe" in d:
+        if d["farbe"] not in BAUREIHEN_FARBEN:
+            return jsonify(error="Unbekannte Farbe."), 400
+        ex("UPDATE template SET farbe=? WHERE id=?", (d["farbe"], tid))
     for k in ("name", "version", "freigabe_von", "freigabe_datum", "hinweis"):
         if k in d:
             ex("UPDATE template SET %s=? WHERE id=?" % k, (d[k], tid))
@@ -1607,6 +1678,11 @@ def api_item(iid):
     for k in ("soll", "soll_art", "pruefart", "verfall", "gueltig", "optional", "hinweis", "container_id"):
         if k in d:
             v = d[k]
+            if k == "gueltig":
+                ty = q1("SELECT t.typen FROM item i JOIN template t ON t.id=i.template_id WHERE i.id=?", (iid,))["typen"].split(",")
+                v = norm_gilt(v, ty)
+                if v is None:
+                    return jsonify(error="Bitte mindestens einen gültigen Fahrzeugtyp wählen."), 400
             if k == "soll":
                 v = int(v) if str(v).strip().isdigit() else None
             ex("UPDATE item SET %s=? WHERE id=?" % k, (v, iid))
@@ -1624,10 +1700,10 @@ def api_item_add():
     pruef = d.get("pruefart") if d.get("pruefart") in ("Menge", "Vorhanden", "Funktion", "Messwert", "Gerätecheck") else (
         "Funktion" if _cont_top_art(d["container_id"]) == "Fahrzeugprüfung" else "Menge")
     typen = q1("SELECT typen FROM template WHERE id=?", (tid,))["typen"].split(",")
-    gilt = d.get("gueltig") if d.get("gueltig") in typen + ["alle"] else None
-    if gilt is None:  # ohne Angabe: gelten alle bisherigen Positionen im Behältnis nur für einen Typ, gilt das auch hier
+    gilt = norm_gilt(d["gueltig"], typen) if d.get("gueltig") else None
+    if gilt is None:  # ohne Angabe: gilt für alle bisherigen Positionen im Behältnis dasselbe, gilt das auch hier
         vorh = {r["gueltig"] for r in q("SELECT gueltig FROM item WHERE container_id=? AND aktiv=1", (d["container_id"],))}
-        gilt = vorh.pop() if len(vorh) == 1 and next(iter(vorh)) in typen else "alle"
+        gilt = vorh.pop() if len(vorh) == 1 and norm_gilt(next(iter(vorh)), typen) else "alle"
     iid = ex("INSERT INTO item(template_id,container_id,artikel_id,soll,soll_art,pruefart,verfall,gueltig,sort,optional)"
              " VALUES(?,?,?,?,?,?,?,?,?,?)",
              (tid, d["container_id"], find_artikel(name, d.get("kategorie")),
@@ -1678,7 +1754,8 @@ def api_fz_uebernehmen():
             for g in [i["gueltig"]]:
                 if gc is None:
                     gc = _gem_container(gid, _cpath(c["id"]))
-                if q1("SELECT 1 AS x FROM item WHERE container_id=? AND artikel_id=? AND aktiv=1 AND gueltig IN ('alle',?)", (gc, i["artikel_id"], g)):
+                vorh = [r["gueltig"] for r in q("SELECT gueltig FROM item WHERE container_id=? AND artikel_id=? AND aktiv=1", (gc, i["artikel_id"]))]
+                if "alle" in vorh or (g != "alle" and gilt_set(g, []) <= set().union(*[gilt_set(x, []) for x in vorh])):
                     continue
                 srt = (q1("SELECT MAX(sort) AS m FROM item WHERE template_id=?", (gid,))["m"] or 0) + 1
                 ex("INSERT INTO item(template_id,container_id,artikel_id,soll,soll_art,pruefart,verfall,gueltig,optional,hinweis,sort)"
@@ -1710,8 +1787,8 @@ def api_fz_bereinigen():
             pfad = tuple(_norm(x) for x in _cpath(c["id"]))
             for i in q("SELECT i.*, a.name FROM item i JOIN artikel a ON a.id=i.artikel_id WHERE i.container_id=? AND i.aktiv=1", (c["id"],)):
                 g = gem.get((pfad, _norm(i["name"])))
-                need = typen if i["gueltig"] == "alle" else {i["gueltig"]}
-                if g and ("alle" in g or need <= g):
+                need = gilt_set(i["gueltig"], typen)
+                if g and ("alle" in g or need <= set().union(*[gilt_set(x, []) for x in g])):
                     _item_weg(i["id"])
                     weg += 1
                 else:
